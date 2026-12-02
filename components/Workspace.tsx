@@ -21,6 +21,12 @@ import {
   Menu,
   MapPinned,
   Sparkles,
+  Sun,
+  Moon,
+  RotateCcw,
+  Pause,
+  SkipForward,
+  Maximize,
   MonitorPlay,
   PanelLeftClose,
   PanelLeftOpen,
@@ -161,6 +167,7 @@ export default function Workspace() {
     [key, setKey] = useState(""),
     [stage, setStage] = useState(0),
     [demoId, setDemoId] = useState("");
+  const [tourStep,setTourStep]=useState(-1),[tourPaused,setTourPaused]=useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null),
     toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null),
     demoBusy = useRef(false);
@@ -206,11 +213,16 @@ export default function Workspace() {
     return () => window.removeEventListener("hashchange", read);
   }, []);
   useEffect(() => {
-    document.documentElement.classList.toggle(
-      "dark",
-      store?.settings.theme === "dark",
-    );
-    document.documentElement.dataset.theme = store?.settings.theme || "light";
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const dark = store?.settings.theme === "dark" || (store?.settings.theme === "system" && media.matches);
+      document.documentElement.classList.toggle("dark", dark);
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+    };
+    localStorage.setItem("safevision-theme", store?.settings.theme || "light");
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
   }, [store?.settings.theme]);
   useEffect(
     () => () => {
@@ -323,6 +335,17 @@ export default function Workspace() {
         toast("Учебное событие сохранено и ожидает проверки");
       }, 1200);
     }, 1600);
+  }
+  const tourCaptions = ["Производственная площадка и сводка событий", "Учебная камера в зоне контроля", "Сценарий обнаружения без каски", "Доказательства и проверка специалистом", "Внутреннее уведомление о событии", "Аналитика по событиям и зонам"];
+  function tourMove(next:number){
+    if(next<0||next>=tourCaptions.length){setTourStep(-1);setTourPaused(false);return}
+    setTourStep(next);
+    if(next===0)go("home");
+    if(next===1)go("monitor");
+    if(next===2&&stage===0)startDemo();
+    if(next===3&&demoId)details(demoId);
+    if(next===4){select(null);go("notifications")}
+    if(next===5)go("analytics");
   }
   const period = new Date().toLocaleDateString("ru-RU", {
     day: "numeric",
@@ -479,6 +502,7 @@ export default function Workspace() {
             <b>{sections.find((s) => s[0] === page)?.[1]}</b>
           </div>
           <div className="top-actions">
+            <button className="iconbtn theme-toggle" title="Переключить тему" aria-label="Переключить тему" onClick={()=>update(s=>({...s,settings:{...s.settings,theme:s.settings.theme==='light'?'dark':s.settings.theme==='dark'?'system':'light'}}))}>{store.settings.theme==='dark'?<Moon size={18}/>:<Sun size={18}/>}</button>
             <label className="mode-selector">
               <i className="dot" />
               <select
@@ -806,11 +830,13 @@ export default function Workspace() {
             </>
           )}
         </motion.main>
+        {mode==="demo" && <div className="jury-launch"><button className="btn primary" onClick={()=>{stopDemo();setTourPaused(false);tourMove(0)}}><Clapperboard size={17}/>Демонстрация для жюри</button></div>}
         <footer className="appfooter">
           <ShieldCheck size={14} />
           SafeVision <span>Промышленная безопасность</span>
         </footer>
       </div>
+      {tourStep>=0&&<div className="jury-tour" role="region" aria-label="Демонстрация для жюри"><div className="jury-progress"><span>ДЕМОНСТРАЦИЯ ДЛЯ ЖЮРИ · УЧЕБНЫЕ ДАННЫЕ</span><strong>{tourStep+1} / {tourCaptions.length}</strong></div><div className="jury-track">{tourCaptions.map((_,i)=><i key={i} className={i<=tourStep?'current':''}/>)}</div><h3>{tourCaptions[tourStep]}</h3><div className="jury-actions"><button className="btn" onClick={()=>tourMove(tourStep-1)} disabled={tourStep===0}>Назад</button><button className="btn" onClick={()=>setTourPaused(!tourPaused)}>{tourPaused?<Play size={14}/>:<Pause size={14}/>} {tourPaused?'Продолжить':'Пауза'}</button><button className="btn" onClick={()=>{stopDemo();tourMove(0)}}><RotateCcw size={14}/>Сначала</button><button className="btn" onClick={async()=>{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen().catch(()=>toast('Полноэкранный режим недоступен'))}} title="Полный экран"><Maximize size={14}/></button><button className="btn primary" disabled={tourPaused||(tourStep===2&&stage!==3)} onClick={()=>tourMove(tourStep+1)}>{tourStep===tourCaptions.length-1?'Завершить':'Далее'}<SkipForward size={14}/></button><button className="btn" onClick={()=>{setTourStep(-1);if(document.fullscreenElement)void document.exitFullscreen()}}>Выход</button></div></div>}
       {message && (
         <div className="toast" role="status">
           {message}

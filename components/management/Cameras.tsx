@@ -118,6 +118,8 @@ function CameraForm({
 
 export default function Cameras({ store, update, toast, onCamera }: Props) {
   const cameras = store.cameras.filter((c) => c.mode === store.settings.mode);
+  const [query, setQuery] = useState(""), [status, setStatus] = useState("all"), [layout, setLayout] = useState(4), [favorites, setFavorites] = useState<string[]>([]), [onlyFavorites, setOnlyFavorites] = useState(false);
+  const visible = cameras.filter(c => (!query || `${c.name} ${c.zone}`.toLocaleLowerCase("ru").includes(query.toLocaleLowerCase("ru"))) && (status === "all" || (c.online ? "online" : "offline") === status) && (!onlyFavorites || favorites.includes(c.id)));
   const [edit, setEdit] = useState<Camera | "new" | null>(null),
     [remove, setRemove] = useState<Camera | null>(null);
   function save(name: string, zone: string, online: boolean) {
@@ -155,9 +157,10 @@ export default function Cameras({ store, update, toast, onCamera }: Props) {
           Добавить камеру
         </button>
       </div>
-      {cameras.length ? (
-        <div className="sv-camera-grid">
-          {cameras.map((c) => (
+      <div className="camera-toolbar"><input aria-label="Поиск камер" placeholder="Поиск камеры или зоны" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="Статус камер" value={status} onChange={e=>setStatus(e.target.value)}><option value="all">Все статусы</option><option value="online">В сети</option><option value="offline">Офлайн</option></select><button className="btn" aria-pressed={onlyFavorites} onClick={()=>setOnlyFavorites(!onlyFavorites)}>★ Избранные</button><div className="camera-layout" aria-label="Камер в сетке">{[1,4,9,16].map(n=><button key={n} className={layout===n?'chosen':''} aria-pressed={layout===n} onClick={()=>setLayout(n)}>{n}</button>)}</div></div>
+      {visible.length ? (
+        <div className="sv-camera-grid" style={{gridTemplateColumns:`repeat(${Math.sqrt(layout)},minmax(0,1fr))`}}>
+          {visible.slice(0,layout).map((c) => (
             <article key={c.id} className="sv-camera-card">
               <div className="sv-camera-image">
                 {c.mode === "demo" && c.online ? (
@@ -174,7 +177,7 @@ export default function Cameras({ store, update, toast, onCamera }: Props) {
                     </span>
                   </div>
                 )}
-                <span className="sv-camera-code">{c.id}</span>
+                <span className="sv-camera-code">{c.id}</span><button className="camera-favorite" title="В избранное" aria-label={`Избранное ${c.name}`} aria-pressed={favorites.includes(c.id)} onClick={()=>setFavorites(previous=>previous.includes(c.id)?previous.filter(id=>id!==c.id):[...previous,c.id])}>{favorites.includes(c.id)?"★":"☆"}</button>
               </div>
               <div className="sv-camera-body">
                 <div className="sv-camera-title">
@@ -213,7 +216,7 @@ export default function Cameras({ store, update, toast, onCamera }: Props) {
           ))}
         </div>
       ) : (
-        <Empty title="Камер пока нет">
+        <Empty title={cameras.length ? "Камеры не найдены" : "Камер пока нет"}>
           Добавьте первую камеру и укажите зону наблюдения.
         </Empty>
       )}

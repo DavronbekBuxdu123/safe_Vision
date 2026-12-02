@@ -37,7 +37,7 @@ export interface Settings {
   telegram: boolean;
   attachPhoto: boolean;
   notify: boolean;
-  theme: "light" | "dark";
+  theme: "light" | "dark" | "system";
   mode: Mode;
 }
 export interface Store {

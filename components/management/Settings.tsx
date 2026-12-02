@@ -256,6 +256,7 @@ export default function Preferences({
                 >
                   <option value="light">Светлая</option>
                   <option value="dark">Тёмная</option>
+                  <option value="system">Системная</option>
                 </select>
               </label>
               <label className="sv-field">
