@@ -27,6 +27,7 @@ import {
   Pause,
   SkipForward,
   Maximize,
+  Search,
   MonitorPlay,
   PanelLeftClose,
   PanelLeftOpen,
@@ -168,6 +169,7 @@ export default function Workspace() {
     [stage, setStage] = useState(0),
     [demoId, setDemoId] = useState("");
   const [tourStep,setTourStep]=useState(-1),[tourPaused,setTourPaused]=useState(false);
+  const [palette,setPalette]=useState(false),[paletteQuery,setPaletteQuery]=useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null),
     toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null),
     demoBusy = useRef(false);
@@ -231,6 +233,7 @@ export default function Workspace() {
     },
     [],
   );
+  useEffect(()=>{const onKey=(event:KeyboardEvent)=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"){event.preventDefault();setPalette(open=>!open)}if(event.key==="Escape")setPalette(false)};window.addEventListener("keydown",onKey);return()=>window.removeEventListener("keydown",onKey)},[]);
   const mode = store?.settings.mode || "demo";
   useEffect(() => {
     const id = setInterval(() => update((s) => prune(s)), 60000);
@@ -501,7 +504,7 @@ export default function Workspace() {
             <ChevronRight size={14} />
             <b>{sections.find((s) => s[0] === page)?.[1]}</b>
           </div>
-          <div className="top-actions">
+          <div className="top-actions"><button className="command-trigger" onClick={()=>setPalette(true)}><Search size={16}/> Быстрый переход <kbd>Ctrl K</kbd></button>
             <button className="iconbtn theme-toggle" title="Переключить тему" aria-label="Переключить тему" onClick={()=>update(s=>({...s,settings:{...s.settings,theme:s.settings.theme==='light'?'dark':s.settings.theme==='dark'?'system':'light'}}))}>{store.settings.theme==='dark'?<Moon size={18}/>:<Sun size={18}/>}</button>
             <label className="mode-selector">
               <i className="dot" />
@@ -836,6 +839,7 @@ export default function Workspace() {
           SafeVision <span>Промышленная безопасность</span>
         </footer>
       </div>
+      {palette&&<div className="palette-backdrop" onClick={()=>setPalette(false)}><div className="palette-dialog" role="dialog" aria-modal="true" aria-label="Быстрый переход" onClick={e=>e.stopPropagation()}><label><Search size={19}/><input autoFocus aria-label="Найти раздел" placeholder="Найти раздел…" value={paletteQuery} onChange={e=>setPaletteQuery(e.target.value)}/></label><div>{sections.filter(([,label])=>label.toLocaleLowerCase("ru").includes(paletteQuery.toLocaleLowerCase("ru"))).map(([id,label,Icon])=><button key={id} onClick={()=>{go(id);setPalette(false);setPaletteQuery("")}}><Icon size={18}/>{label}<ChevronRight size={14}/></button>)}{!sections.some(([,label])=>label.toLocaleLowerCase("ru").includes(paletteQuery.toLocaleLowerCase("ru")))&&<p className="muted">Раздел не найден</p>}</div><small>Esc — закрыть</small></div></div>}
       {tourStep>=0&&<div className="jury-tour" role="region" aria-label="Демонстрация для жюри"><div className="jury-progress"><span>ДЕМОНСТРАЦИЯ ДЛЯ ЖЮРИ · УЧЕБНЫЕ ДАННЫЕ</span><strong>{tourStep+1} / {tourCaptions.length}</strong></div><div className="jury-track">{tourCaptions.map((_,i)=><i key={i} className={i<=tourStep?'current':''}/>)}</div><h3>{tourCaptions[tourStep]}</h3><div className="jury-actions"><button className="btn" onClick={()=>tourMove(tourStep-1)} disabled={tourStep===0}>Назад</button><button className="btn" onClick={()=>setTourPaused(!tourPaused)}>{tourPaused?<Play size={14}/>:<Pause size={14}/>} {tourPaused?'Продолжить':'Пауза'}</button><button className="btn" onClick={()=>{stopDemo();tourMove(0)}}><RotateCcw size={14}/>Сначала</button><button className="btn" onClick={async()=>{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen().catch(()=>toast('Полноэкранный режим недоступен'))}} title="Полный экран"><Maximize size={14}/></button><button className="btn primary" disabled={tourPaused||(tourStep===2&&stage!==3)} onClick={()=>tourMove(tourStep+1)}>{tourStep===tourCaptions.length-1?'Завершить':'Далее'}<SkipForward size={14}/></button><button className="btn" onClick={()=>{setTourStep(-1);if(document.fullscreenElement)void document.exitFullscreen()}}>Выход</button></div></div>}
       {message && (
         <div className="toast" role="status">

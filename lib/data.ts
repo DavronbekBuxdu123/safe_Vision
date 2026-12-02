@@ -41,6 +41,7 @@ export interface Settings {
   mode: Mode;
 }
 export interface Store {
+  schemaVersion?: number;
   incidents: Incident[];
   cameras: Camera[];
   notices: Notice[];
@@ -133,6 +134,7 @@ export function seedStore(now = Date.now()): Store {
     }
   }
   return {
+    schemaVersion: 2,
     settings: { ...defaultSettings },
     cameras,
     incidents,
@@ -261,8 +263,9 @@ export async function loadStore(): Promise<Store> {
     req.onsuccess = () => {
       const prior = req.result as Snapshot | undefined;
       const existing = prior?.data ?? seedStore();
-      const additions = baseCameras.filter(camera => !existing.cameras.some(c => c.id === camera.id));
-      const data = prune(additions.length ? {...existing, cameras: [...existing.cameras, ...additions]} : existing);
+      const additions = existing.schemaVersion === 2 ? [] : baseCameras.filter(camera => !existing.cameras.some(c => c.id === camera.id));
+      const migrated = existing.schemaVersion === 2 ? existing : {...existing, schemaVersion: 2, cameras: [...existing.cameras, ...additions]};
+      const data = prune(migrated);
       // A local input stream cannot remain connected across page loads.
       const wasLive = data.cameras.some(
         (camera) => camera.mode === "live" && camera.online,

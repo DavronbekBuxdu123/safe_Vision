@@ -9,7 +9,7 @@ import {
   Settings2,
   ShieldAlert,
 } from "lucide-react";
-import { prune, type Settings } from "../../lib/data";
+import { prune, seedStore, type Settings } from "../../lib/data";
 import { Modal, Switch, percent } from "./controls";
 import type { ManagementProps as Props } from "./types";
 
@@ -26,7 +26,7 @@ export default function Preferences({
     [draft, setDraft] = useState(store.settings),
     [key, setKey] = useState(accessKey),
     [error, setError] = useState(""),
-    [retentionConfirm, setRetentionConfirm] = useState(false);
+    [retentionConfirm, setRetentionConfirm] = useState(false), [demoConfirm,setDemoConfirm]=useState(false);
   const [telegramServer, setTelegramServer] = useState(true);
   useEffect(() => {
     let mounted = true;
@@ -287,6 +287,7 @@ export default function Preferences({
               </label>
             </>
           )}
+          {tab === "app" && <div className="sv-reset-demo"><strong>Учебные данные</strong><p>Повторно создаёт демонстрационные камеры, события и уведомления. Рабочие события остаются в журнале.</p><button type="button" className="sv-action" onClick={()=>setDemoConfirm(true)}>Сбросить демоданные</button></div>}
           {error && (
             <div role="alert" className="sv-error">
               {error}
@@ -300,6 +301,7 @@ export default function Preferences({
           </div>
         </form>
       </div>
+      {demoConfirm && <Modal title="Сбросить учебный стенд?" close={()=>setDemoConfirm(false)}><p>Все изменения учебных событий и камер будут заменены новым демонстрационным набором.</p><div className="sv-form-footer"><button className="sv-action" onClick={()=>setDemoConfirm(false)}>Отмена</button><button className="sv-action sv-danger" onClick={()=>{const demo=seedStore();update(s=>({...s,incidents:[...s.incidents.filter(i=>i.mode==='live'),...demo.incidents],cameras:[...s.cameras.filter(c=>c.mode==='live'),...demo.cameras.filter(c=>c.mode==='demo')],notices:[...s.notices.filter(n=>n.mode==='live'),...demo.notices]}));setDemoConfirm(false);toast('Учебный стенд обновлён')}}>Сбросить</button></div></Modal>}
       {retentionConfirm && (
         <Modal
           title="Сократить срок хранения?"
