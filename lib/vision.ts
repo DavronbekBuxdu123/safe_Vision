@@ -141,7 +141,7 @@ export function drawBoxes(ctx: CanvasRenderingContext2D, boxes: Box[]) {
       y = b.y * h;
     ctx.strokeStyle = color;
     ctx.strokeRect(x, y, b.w * w, b.h * h);
-    const name = b.classId === 0 ? "Человек" : b.classId === 3 ? "Жилет" : b.classId === 4 ? "Без жилета" : b.missing ? "Без каски" : "Каска";
+    const name = b.classId === 0 ? `Человек #${b.trackId ?? "?"}` : b.classId === 3 ? "Жилет" : b.classId === 4 ? "Без жилета" : b.missing ? "Без каски" : "Каска";
     const label = `${name} ${Math.round(b.confidence * 100)}%`;
     const textW = ctx.measureText(label).width + 10,
       lx = Math.max(0, Math.min(x, w - textW)),

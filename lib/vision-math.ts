@@ -6,6 +6,7 @@ export type Box = {
   confidence: number;
   missing: boolean;
   classId?: number;
+  trackId?: number;
 };
 export const SIZE = 640;
 export function letterbox(width: number, height: number) {

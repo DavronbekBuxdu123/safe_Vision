@@ -14,6 +14,7 @@ import {
 import { Button } from "./ui/button";
 import { createDetector, drawBoxes } from "../lib/vision";
 import { ConfirmationGate } from "../lib/vision-math";
+import { PersonTracker, crowdAlert } from "../lib/person-tracker";
 import { drawZone, zoneEntries, type ZoneRect } from "../lib/safety-zones";
 
 type Evidence = { photo: string; video?: Blob; confidence: number; time: number; type?: string };
@@ -111,7 +112,7 @@ function recordClip(
   }
 }
 function incidentType(classId?: number) {
-  return classId === 100 ? "Вход в ограниченную зону" : classId === 4 ? "Отсутствие защитного жилета" : "Отсутствие защитной каски";
+  return classId === 101 ? "Превышение лимита людей" : classId === 100 ? "Вход в ограниченную зону" : classId === 4 ? "Отсутствие защитного жилета" : "Отсутствие защитной каски";
 }
 function reason(error: unknown) {
   if (error instanceof DOMException) {
@@ -147,6 +148,11 @@ export default function Monitor(props: Props) {
     [fps, setFps] = useState(0),
     [pct, setPct] = useState<number | null>(null),
     [captured, setCaptured] = useState(false);
+  const [occupancyEnabled, setOccupancyEnabled] = useState(false);
+  const [maxPeople, setMaxPeople] = useState(2);
+  const occupancyNow = useRef({enabled:occupancyEnabled,limit:maxPeople});
+  occupancyNow.current={enabled:occupancyEnabled,limit:maxPeople};
+  const [peopleCount, setPeopleCount] = useState(0);
   const [zoneEnabled, setZoneEnabled] = useState(false);
   const [restricted, setRestricted] = useState<ZoneRect>({x:.3,y:.4,w:.4,h:.55});
   const zoneNow = useRef({ enabled: zoneEnabled, rect: restricted });
@@ -165,6 +171,7 @@ export default function Monitor(props: Props) {
     setCaptured(false);
     setDetections(null);
     setZoneHits(0);
+    setPeopleCount(0);
     setStatus("Мониторинг остановлен");
     capture.current = null;
     if (ink.current)
@@ -263,6 +270,8 @@ export default function Monitor(props: Props) {
           const threshold = latest.current.settings.threshold;
           const boxes = await detector.run(frame, threshold > 1 ? threshold / 100 : threshold);
           signal.throwIfAborted();
+          const people = new PersonTracker().step(boxes);
+          setPeopleCount(people.length);
           const display = still.current;
           if (display) {
             display.width = frame.width;
@@ -287,7 +296,7 @@ export default function Monitor(props: Props) {
           setStatus(boxes.length ? "Анализ изображения завершён" : "Объекты не обнаружены");
           setActive(true);
           const missing = boxes.filter(b => b.missing);
-          for (const box of [...missing, ...entered]) receive({ photo, confidence: box.confidence, time: Date.now(), type: incidentType(box.classId) });
+          for (const box of [...missing, ...entered, ...(occupancyNow.current.enabled ? crowdAlert(people,occupancyNow.current.limit) : [])]) receive({ photo, confidence: box.confidence, time: Date.now(), type: incidentType(box.classId) });
           await new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
         } finally { bitmap.close(); }
         return;
@@ -300,7 +309,7 @@ export default function Monitor(props: Props) {
       setPreviewing(false);
       latest.current.onActive(true);
       const frame = document.createElement("canvas"),
-        gate = new ConfirmationGate(), zoneGate = new ConfirmationGate();
+        gate = new ConfirmationGate(), zoneGate = new ConfirmationGate(), crowdGate = new ConfirmationGate(), personTracker = new PersonTracker();
       let previous = performance.now(),
         lastTime = -1;
       while (!signal.aborted && !el.ended) {
@@ -313,6 +322,8 @@ export default function Monitor(props: Props) {
             cfg.threshold > 1 ? cfg.threshold / 100 : cfg.threshold,
           );
           signal.throwIfAborted();
+          const people = personTracker.step(boxes);
+          setPeopleCount(people.length);
           setDetections({ helmets: boxes.filter(b => b.classId === 1).length, missing: boxes.filter(b => b.classId === 2).length, vests: boxes.filter(b => b.classId === 3).length, missingVests: boxes.filter(b => b.classId === 4).length });
           const entered = zoneNow.current.enabled ? zoneEntries(boxes, zoneNow.current.rect) : [];
           setZoneHits(entered.length);
@@ -334,7 +345,7 @@ export default function Monitor(props: Props) {
             boxes,
             now,
             Math.max(1, cfg.cooldown) * 1000,
-          ), ...zoneGate.step(entered, now, Math.max(1, cfg.cooldown) * 1000)];
+          ), ...zoneGate.step(entered, now, Math.max(1, cfg.cooldown) * 1000), ...crowdGate.step(occupancyNow.current.enabled ? crowdAlert(people,occupancyNow.current.limit) : [],now,Math.max(1,cfg.cooldown)*1000)];
           if (confirmed.length && sourceConfig.kind !== "example") {
             const time = Date.now();
             const photo = frame.toDataURL("image/jpeg", 0.84);
@@ -372,6 +383,11 @@ export default function Monitor(props: Props) {
   return (
     <section className="space-y-4" aria-label="Рабочий мониторинг">
       <div className="sv-zone-settings">
+        <label><input type="checkbox" checked={occupancyEnabled} onChange={e=>setOccupancyEnabled(e.target.checked)}/> Контроль количества людей</label>
+        {occupancyEnabled && <label className="sv-occupancy-limit">Допустимо людей: <input type="number" min="1" max="30" value={maxPeople} onChange={e=>setMaxPeople(Math.max(1,Math.min(30,Number(e.target.value)||1)))}/></label>}
+        <small>Людей в кадре: {peopleCount}. Временные ID сбрасываются при смене источника. Превышение лимита создаёт событие после трёх кадров видео.</small>
+      </div>
+      <div className="sv-zone-settings">
         <label><input type="checkbox" checked={zoneEnabled} onChange={e=>setZoneEnabled(e.target.checked)}/> Контроль ограниченной зоны (геометрия кадра)</label>
         {zoneEnabled && <div className="sv-zone-sliders">{(["x","y","w","h"] as const).map((key)=><label key={key}>{({x:"Слева",y:"Сверху",w:"Ширина",h:"Высота"})[key]}: {Math.round(restricted[key]*100)}%<input type="range" min="0" max={key==="x"||key==="y"?90:100} step="5" value={Math.round(restricted[key]*100)} onChange={e=>setRestricted(prev=>{const value=Number(e.target.value)/100;return {...prev,[key]:key==="x"||key==="y"?Math.min(value,1-prev[key==="x"?"w":"h"]):Math.min(value,1-prev[key==="w"?"x":"y"])};})}/></label>)}</div>}
         {zoneEnabled && <small>Зона задана долями изображения; вход определяется по нижней точке рамки человека. Для видео требуется три кадра подряд.</small>}
@@ -400,6 +416,7 @@ export default function Monitor(props: Props) {
           <ImageUp size={16}/> Тест: жилет
         </Button>
         <Button disabled={busy} onClick={async () => { try { const response = await fetch("/scenes/tests/zone.webp"); if (!response.ok) throw Error(); setZoneEnabled(true); setRestricted({x:.3,y:.4,w:.4,h:.55}); setSource({kind:"image",file:new File([await response.blob()],"Тест · ограниченная зона.webp",{type:"image/webp"})}); setStatus("Тестовое изображение зоны выбрано"); } catch {setError("Тестовое изображение недоступно");} }}><ImageUp size={16}/> Тест: зона</Button>
+        <Button disabled={busy} onClick={async()=>{try{const response=await fetch("/scenes/tests/people.webp");if(!response.ok)throw Error();setOccupancyEnabled(true);setMaxPeople(2);setSource({kind:"image",file:new File([await response.blob()],"Тест · подсчёт людей.webp",{type:"image/webp"})});setStatus("Тестовое изображение людей выбрано");}catch{setError("Тестовое изображение недоступно");}}}><ImageUp size={16}/> Тест: люди</Button>
         <input hidden id="safevision-image-input" type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { const file=e.target.files?.[0]; if(file) setSource({kind:"image",file}); e.target.value=""; }} />
         <Button
           disabled={busy}
@@ -543,7 +560,7 @@ export default function Monitor(props: Props) {
           <Cpu size={15} />{" "}
           {active ? source.kind === "image" ? "ИИ · изображение обработано" : `ИИ · ${fps.toFixed(1)} кадр/с` : "ИИ ожидает запуска"}
         </span>
-        {detections && <span className="text-sm" aria-live="polite">Зона: {zoneEnabled ? zoneHits : "выкл."} · Каски: {detections.helmets} · Без каски: {detections.missing} · Жилеты: {detections.vests} · Без жилета: {detections.missingVests}</span>}
+        {detections && <span className="text-sm" aria-live="polite">Людей: {peopleCount} · Зона: {zoneEnabled ? zoneHits : "выкл."} · Каски: {detections.helmets} · Без каски: {detections.missing} · Жилеты: {detections.vests} · Без жилета: {detections.missingVests}</span>}
       </div>
       {error && (
         <p

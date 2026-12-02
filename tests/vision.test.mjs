@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { PersonTracker,crowdAlert } from "../lib/person-tracker.ts";
 import { zoneEntries } from "../lib/safety-zones.ts";
 import { ConfirmationGate, decode, letterbox } from "../lib/vision-math.ts";
 const target = {
@@ -61,4 +62,13 @@ test("Граница зоны учитывает нижнюю точку нас�
   assert.equal(zoneEntries([person],zone).length,1);
   assert.equal(zoneEntries([{...person,x:.85}],zone).length,0);
   assert.equal(zoneEntries([{...person,classId:1}],zone).length,0);
+});
+
+test("Временные ID сохраняются между кадрами и сбрасываются на новом источнике",()=>{
+ const tracker=new PersonTracker();const a={x:.2,y:.2,w:.2,h:.4,confidence:.9,missing:false,classId:0};
+ const first=tracker.step([{...a},{...a,x:.65}]);assert.deepEqual(first.map(b=>b.trackId),[1,2]);
+ const second=tracker.step([{...a,x:.22},{...a,x:.66}]);assert.deepEqual(second.map(b=>b.trackId),[1,2]);
+ assert.equal(crowdAlert(second,1)[0].classId,101);
+ assert.equal(crowdAlert(second,2).length,0);
+ assert.equal(new PersonTracker().step([{...a}])[0].trackId,1);
 });
