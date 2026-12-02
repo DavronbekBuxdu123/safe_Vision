@@ -707,3 +707,4 @@
 @media(max-width:800px){.sv-camera-grid.sv-monitor-wall[data-layout="9"],.sv-camera-grid.sv-monitor-wall[data-layout="10"]{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 @media(max-width:520px){.sv-camera-grid.sv-monitor-wall[style]{grid-template-columns:1fr!important}.sv-camera-overlay-top,.sv-camera-overlay-bottom{font-size:10px}.camera-toolbar{gap:7px}.camera-layout{width:100%;justify-content:space-between}.camera-layout button{flex:1}}
 .sv-monitor-wall .camera-favorite{top:38px;right:9px;z-index:3;font-size:18px;border:1px solid #ffffff50;line-height:1;width:33px;height:31px;padding:4px}
+@media(max-width:850px){.sv-camera-grid.sv-monitor-wall[data-layout="1"]{grid-template-columns:1fr!important}}
