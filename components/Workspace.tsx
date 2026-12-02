@@ -221,11 +221,11 @@ export default function Workspace() {
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {
-      const dark = store?.settings.theme === "dark" || (store?.settings.theme === "system" && media.matches);
+      const dark = !store || store.settings.theme === "dark" || (store.settings.theme === "system" && media.matches);
       document.documentElement.classList.toggle("dark", dark);
       document.documentElement.dataset.theme = dark ? "dark" : "light";
     };
-    localStorage.setItem("safevision-theme", store?.settings.theme || "light");
+    if (store) localStorage.setItem("safevision-theme", store.settings.theme);
     apply();
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
@@ -510,7 +510,7 @@ export default function Workspace() {
             <b>{sections.find((s) => s[0] === page)?.[1]}</b>
           </div>
           <div className="top-actions">{mode==="demo"&&<label className="role-selector">Учебная роль <select aria-label="Учебная роль" value={store.settings.role||"specialist"} onChange={e=>update(s=>({...s,settings:{...s.settings,role:e.target.value as "admin"|"specialist"|"manager"}}))}><option value="admin">Администратор</option><option value="specialist">Специалист ОТ</option><option value="manager">Руководитель</option></select></label>}<button className="command-trigger" onClick={()=>setPalette(true)}><Search size={16}/> Быстрый переход <kbd>Ctrl K</kbd></button>
-            <button className="iconbtn theme-toggle" title="Переключить тему" aria-label="Переключить тему" onClick={()=>update(s=>({...s,settings:{...s.settings,theme:s.settings.theme==='light'?'dark':s.settings.theme==='dark'?'system':'light'}}))}>{store.settings.theme==='dark'?<Moon size={18}/>:<Sun size={18}/>}</button>
+            <button className="iconbtn theme-toggle" data-choice={store.settings.theme} title={`Тема: ${store.settings.theme === "dark" ? "тёмная" : store.settings.theme === "light" ? "светлая" : "системная"}. Нажмите для переключения`} aria-label="Переключить тему" onClick={()=>update(s=>({...s,settings:{...s.settings,theme:s.settings.theme==='light'?'dark':s.settings.theme==='dark'?'system':'light'}}))}><Sun size={17}/><Moon size={16}/></button>
             <label className="mode-selector">
               <i className="dot" />
               <select
@@ -560,8 +560,8 @@ export default function Workspace() {
                   <div className="hero-tag">
                     <Radio size={14} /> SafeVision AI
                   </div>
-                  <h2>Промышленная безопасность</h2>
-                  <p>SafeVision — Замечать. Фиксировать. Предупреждать.</p>
+                  <h2>Интеллектуальный контроль промышленной безопасности</h2>
+                  <p>SafeVision анализирует разрешённые видеопотоки, выявляет возможные нарушения и помогает специалистам предотвращать риски.</p>
                   <Button className="hero-action" onClick={startDemo}>
                     <Play size={14} fill="currentColor" />
                     Запустить демонстрацию

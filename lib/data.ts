@@ -61,7 +61,7 @@ const defaultSettings: Settings = {
   telegram: false,
   attachPhoto: false,
   notify: true,
-  theme: "light",
+  theme: "dark",
   mode: "demo",
   role: "specialist",
 };

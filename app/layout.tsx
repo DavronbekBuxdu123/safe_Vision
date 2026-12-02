@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./premium.css";
 import ThemeBoot from "@/components/ThemeBoot";
 export const metadata: Metadata = {
   title: "SafeVision — Промышленная безопасность",
