@@ -14,7 +14,7 @@ import { Button } from "./ui/button";
 import { createDetector, drawBoxes } from "../lib/vision";
 import { ConfirmationGate } from "../lib/vision-math";
 
-type Evidence = { photo: string; video?: Blob; confidence: number };
+type Evidence = { photo: string; video?: Blob; confidence: number; time: number };
 type Props = {
   settings: { threshold: number; interval: number; cooldown: number };
   camera: string;
@@ -266,10 +266,11 @@ export default function Monitor(props: Props) {
             Math.max(1, cfg.cooldown) * 1000,
           );
           if (confirmed.length && sourceConfig.kind !== "example") {
+            const time = Date.now();
             const photo = frame.toDataURL("image/jpeg", 0.84);
             void recordClip(el, signal).then((video) => {
               for (const box of confirmed)
-                receive({ photo, video, confidence: box.confidence });
+                receive({ photo, video, confidence: box.confidence, time });
             });
           }
         }

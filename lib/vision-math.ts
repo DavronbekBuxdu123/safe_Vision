@@ -72,7 +72,7 @@ export function decode(
 }
 // Association is spatial and ephemeral. No identity data is produced.
 export class ConfirmationGate {
-  private prior: { box: Box; count: number }[] = [];
+  private prior: { box: Box; count: number; reported: boolean }[] = [];
   private emitted: { box: Box; at: number }[] = [];
   step(boxes: Box[], now: number, cooldown: number): Box[] {
     this.emitted = this.emitted.filter((e) => now - e.at < cooldown);
@@ -89,13 +89,18 @@ export class ConfirmationGate {
             score = v;
           }
         });
-        const count = best < 0 ? 1 : previous.splice(best, 1)[0].count + 1;
-        return { box, count };
+        const match = best < 0 ? undefined : previous.splice(best, 1)[0];
+        return {
+          box,
+          count: (match?.count ?? 0) + 1,
+          reported: match?.reported ?? false,
+        };
       });
     const confirmed: Box[] = [];
     for (const t of this.prior) {
-      if (t.count < 3 || this.emitted.some((e) => overlap(e.box, t.box) >= 0.2))
-        continue;
+      if (t.count < 3 || t.reported) continue;
+      t.reported = true;
+      if (this.emitted.some((e) => overlap(e.box, t.box) >= 0.2)) continue;
       this.emitted.push({ box: t.box, at: now });
       confirmed.push(t.box);
     }

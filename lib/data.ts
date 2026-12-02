@@ -98,17 +98,17 @@ const baseCameras: Camera[] = [
   },
 ];
 
+const demoZones = ["Южный вход", "Производственная линия №1", "Производственная линия №2", "Металлообрабатывающий цех", "Сварочный участок", "Зона погрузчиков", "Строительная площадка", "Логистический центр", "Техническая зона", "Главный проход", "Ремонтная мастерская", "Зона повышенной опасности"];
+for (const [index, zone] of demoZones.entries()) baseCameras.splice(4 + index, 0, {id: `CAM-${String(index + 5).padStart(2, "0")}`, name: `Камера ${String(index + 5).padStart(2, "0")}`, zone, online: index % 5 !== 0, mode: "demo"});
+
 export function seedStore(now = Date.now()): Store {
   const cameras = baseCameras.map((camera) => ({ ...camera }));
-  const counts = [
-    4, 6, 3, 5, 2, 4, 3, 2, 5, 1, 4, 3, 2, 2, 3, 1, 2, 2, 1, 3, 1, 2, 1, 2, 1,
-    2, 1, 2,
-  ];
+  const counts = Array.from({length: 28}, (_, day) => 5 + day % 5);
   const incidents: Incident[] = [];
   for (const [day, count] of counts.entries()) {
     for (let sequence = 0; sequence < count; sequence++) {
       const n = incidents.length;
-      const camera = cameras[(day + sequence) % 4];
+      const camera = cameras[(day * 3 + sequence) % 16];
       const time =
         now - day * DAY - (6 + sequence * 83 + (day % 3) * 67) * MINUTE;
       incidents.push({
@@ -126,7 +126,7 @@ export function seedStore(now = Date.now()): Store {
               : n % 11 === 0
                 ? "confirmed"
                 : "resolved",
-        photo: "/scenes/incident-" + (((day + sequence) % 4) + 1) + ".jpg",
+        photo: "/scenes/incident-" + (((day * 3 + sequence) % 4) + 1) + ".jpg",
         mode: "demo",
         note: "",
       });
@@ -166,7 +166,7 @@ export function prune(store: Store, now = Date.now()): Store {
 export type IncidentInput = Pick<
   Incident,
   "camera" | "zone" | "mode" | "confidence" | "photo" | "video"
-> & { type?: string };
+> & { type?: string; time?: number };
 export function addIncident(store: Store, input: IncidentInput): Store {
   const incident: Incident = {
     ...input,
@@ -174,7 +174,7 @@ export function addIncident(store: Store, input: IncidentInput): Store {
     id: (input.mode === "demo" ? "DEMO-" : "SV-") + crypto.randomUUID(),
     status: "pending",
     note: "",
-    time: Date.now(),
+    time: input.time ?? Date.now(),
   };
   const notices = store.settings.notify
     ? [
@@ -260,7 +260,9 @@ export async function loadStore(): Promise<Store> {
     const req = storage.get("current");
     req.onsuccess = () => {
       const prior = req.result as Snapshot | undefined;
-      const data = prune(prior?.data ?? seedStore());
+      const existing = prior?.data ?? seedStore();
+      const additions = baseCameras.filter(camera => !existing.cameras.some(c => c.id === camera.id));
+      const data = prune(additions.length ? {...existing, cameras: [...existing.cameras, ...additions]} : existing);
       // A local input stream cannot remain connected across page loads.
       const wasLive = data.cameras.some(
         (camera) => camera.mode === "live" && camera.online,

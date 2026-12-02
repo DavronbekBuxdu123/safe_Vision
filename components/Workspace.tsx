@@ -19,6 +19,8 @@ import {
   HardHat,
   LayoutDashboard,
   Menu,
+  MapPinned,
+  Sparkles,
   MonitorPlay,
   PanelLeftClose,
   PanelLeftOpen,
@@ -45,6 +47,7 @@ import {
 } from "@/lib/data";
 import Scene from "./Scene";
 import Blueprint from "./Blueprint";
+import {FacilityMap,DataAssistant} from "./MapAndAssistant";
 import { Button } from "./ui/button";
 const Management = dynamic(() => import("./Management"));
 const Monitor = dynamic(() => import("./Monitor"), { ssr: false });
@@ -60,6 +63,8 @@ const sections = [
   ["incidents", "Нарушения", Siren],
   ["cameras", "Камеры", Video],
   ["analytics", "Аналитика", ChartNoAxesCombined],
+  ["map", "Карта объекта", MapPinned],
+  ["assistant", "AI-ассистент", Sparkles],
   ["notifications", "Уведомления", Bell],
   ["settings", "Настройки", Settings2],
 ] as const;
@@ -412,7 +417,7 @@ export default function Workspace() {
         <nav aria-label="Основная навигация">
           {sections.map(([id, label, Icon], i) => (
             <div key={id}>
-              {i === 5 && (
+              {i === 7 && (
                 <div className="side-label secondary">Управление</div>
               )}
               <button
@@ -772,6 +777,10 @@ export default function Workspace() {
                 </>
               ) : page === "analytics" ? (
                 <Analytics incidents={rows} />
+              ) : page === "map" ? (
+                <FacilityMap cameras={cameras} incidents={rows} onCamera={(id)=>{setCameraId(id);go("monitor")}}/>
+              ) : page === "assistant" ? (
+                <DataAssistant cameras={cameras} incidents={rows}/>
               ) : (
                 <Management
                   page={page}

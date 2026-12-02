@@ -38,4 +38,6 @@ test("Нужны три последовательных наблюдения о
   assert.equal(gate.step([{ ...target, x: 0.7 }], 1200, 5000).length, 0);
   assert.equal(gate.step([{ ...target, x: 0.7 }], 1400, 5000).length, 0);
   assert.equal(gate.step([{ ...target, x: 0.7 }], 1600, 5000).length, 1);
+  for (let t = 2000; t <= 10000; t += 500)
+    assert.equal(gate.step([{ ...target, x: 0.7 }], t, 5000).length, 0);
 });
