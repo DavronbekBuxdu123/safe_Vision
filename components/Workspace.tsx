@@ -466,6 +466,7 @@ export default function Workspace() {
             </div>
           ))}
         </nav>
+        <a className="navitem" href="/ai-test" title="Живой AI-тест" style={{margin:"0 12px 12px",textDecoration:"none"}}><Cpu size={19}/><span>Живой AI-тест</span></a>
         <div className="sidebar-foot">
           <div className="identity">
             <span className="avatar">

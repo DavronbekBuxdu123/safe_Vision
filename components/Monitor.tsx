@@ -5,6 +5,7 @@ import {
   Camera,
   Cpu,
   FileVideo,
+  ImageUp,
   Maximize,
   Play,
   Square,
@@ -25,6 +26,8 @@ type Props = {
 type Source =
   | { kind: "camera" }
   | { kind: "example" }
+  | { kind: "industrial" }
+  | { kind: "image"; file: File }
   | { kind: "file"; file: File };
 function snapshot(video: HTMLVideoElement, canvas: HTMLCanvasElement) {
   if (!video.videoWidth || !video.videoHeight || video.readyState < 2)
@@ -128,6 +131,7 @@ export default function Monitor(props: Props) {
     screen = useRef<HTMLDivElement>(null),
     ink = useRef<HTMLCanvasElement>(null),
     capture = useRef<HTMLCanvasElement | null>(null);
+  const still = useRef<HTMLCanvasElement>(null);
   const controller = useRef<AbortController | null>(null),
     fileInput = useRef<HTMLInputElement>(null);
   const [source, setSource] = useState<Source>({ kind: "camera" }),
@@ -138,6 +142,7 @@ export default function Monitor(props: Props) {
     [fps, setFps] = useState(0),
     [pct, setPct] = useState<number | null>(null),
     [captured, setCaptured] = useState(false);
+  const [detections, setDetections] = useState<{ helmets: number; missing: number } | null>(null);
   const stop = useCallback(() => {
     controller.current?.abort();
     controller.current = null;
@@ -147,6 +152,7 @@ export default function Monitor(props: Props) {
     setPct(null);
     setFps(0);
     setCaptured(false);
+    setDetections(null);
     setStatus("Мониторинг остановлен");
     capture.current = null;
     if (ink.current)
@@ -189,6 +195,7 @@ export default function Monitor(props: Props) {
     setBusy(true);
     setStatus("Подготовка источника");
     setCaptured(false);
+    setDetections(null);
     try {
       if (sourceConfig.kind === "camera") {
         if (!navigator.mediaDevices?.getUserMedia)
@@ -214,7 +221,9 @@ export default function Monitor(props: Props) {
         );
       } else if (sourceConfig.kind === "example") {
         el.src = "/scenes/analysis-example.mp4";
-      } else {
+      } else if (sourceConfig.kind === "industrial") {
+        el.src = "/scenes/industrial-test.mp4";
+      } else if (sourceConfig.kind === "file") {
         url = URL.createObjectURL(sourceConfig.file);
         el.src = url;
       }
@@ -228,6 +237,42 @@ export default function Monitor(props: Props) {
         }
       }, signal);
       signal.throwIfAborted();
+      if (sourceConfig.kind === "image") {
+        const bitmap = await createImageBitmap(sourceConfig.file);
+        try {
+          const scale = Math.min(1, 1280 / bitmap.width, 960 / bitmap.height);
+          const frame = document.createElement("canvas");
+          frame.width = Math.max(1, Math.round(bitmap.width * scale));
+          frame.height = Math.max(1, Math.round(bitmap.height * scale));
+          frame.getContext("2d")!.drawImage(bitmap, 0, 0, frame.width, frame.height);
+          const threshold = latest.current.settings.threshold;
+          const boxes = await detector.run(frame, threshold > 1 ? threshold / 100 : threshold);
+          signal.throwIfAborted();
+          const display = still.current;
+          if (display) {
+            display.width = frame.width;
+            display.height = frame.height;
+            display.getContext("2d")!.drawImage(frame, 0, 0);
+          }
+          drawBoxes(frame.getContext("2d")!, boxes);
+          const photo = frame.toDataURL("image/jpeg", 0.84);
+          if (ink.current) {
+            ink.current.width = frame.width;
+            ink.current.height = frame.height;
+            drawBoxes(ink.current.getContext("2d")!, boxes);
+          }
+          capture.current = frame;
+          setCaptured(true);
+          setDetections({ helmets: boxes.filter(b => !b.missing).length, missing: boxes.filter(b => b.missing).length });
+          setPct(null);
+          setStatus(boxes.length ? "Анализ изображения завершён" : "Объекты не обнаружены");
+          setActive(true);
+          const missing = boxes.filter(b => b.missing);
+          for (const box of missing) receive({ photo, confidence: box.confidence, time: Date.now() });
+          await new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
+        } finally { bitmap.close(); }
+        return;
+      }
       await el.play();
       signal.throwIfAborted();
       setPct(null);
@@ -248,6 +293,7 @@ export default function Monitor(props: Props) {
             cfg.threshold > 1 ? cfg.threshold / 100 : cfg.threshold,
           );
           signal.throwIfAborted();
+          setDetections({ helmets: boxes.filter(b => !b.missing).length, missing: boxes.filter(b => b.missing).length });
           const overlay = ink.current;
           if (overlay) {
             overlay.width = frame.width;
@@ -318,6 +364,10 @@ export default function Monitor(props: Props) {
         >
           <FileVideo size={16} /> Выбрать видео
         </Button>
+        <Button disabled={busy} aria-pressed={source.kind === "image"} variant={source.kind === "image" ? "primary" : "default"} onClick={() => document.getElementById("safevision-image-input")?.click()}>
+          <ImageUp size={16} /> Выбрать изображение
+        </Button>
+        <input hidden id="safevision-image-input" type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { const file=e.target.files?.[0]; if(file) setSource({kind:"image",file}); e.target.value=""; }} />
         <Button
           disabled={busy}
           aria-pressed={source.kind === "example"}
@@ -325,6 +375,9 @@ export default function Monitor(props: Props) {
           onClick={() => setSource({ kind: "example" })}
         >
           <Cpu size={16} /> Пример для ИИ
+        </Button>
+        <Button disabled={busy} aria-pressed={source.kind === "industrial"} variant={source.kind === "industrial" ? "primary" : "default"} onClick={() => setSource({kind:"industrial"})}>
+          <FileVideo size={16} /> Промышленное видео
         </Button>
         <input
           hidden
@@ -340,6 +393,7 @@ export default function Monitor(props: Props) {
         {source.kind === "file" && (
           <small className="break-all">{source.file.name}</small>
         )}
+        {source.kind === "image" && <small className="break-all">{source.file.name}</small>}
       </div>
       {source.kind === "example" && (
         <p className="text-sm" style={{ color: "var(--muted)" }}>
@@ -347,6 +401,7 @@ export default function Monitor(props: Props) {
           примера не создаёт рабочих событий и уведомлений.
         </p>
       )}
+      {source.kind === "industrial" && <p className="text-sm" style={{color:"var(--muted)"}}>Реальная разрешённая запись строительной площадки. Обнаружения вычисляет ONNX. Если модель найдёт отсутствие каски в трёх кадрах подряд, событие попадёт в рабочий журнал.</p>}
       <div
         ref={screen}
         style={{
@@ -371,7 +426,7 @@ export default function Monitor(props: Props) {
               width: "100%",
               height: "100%",
               objectFit: "contain",
-              opacity: active ? 1 : 0,
+              opacity: active && source.kind !== "image" ? 1 : 0,
             }}
             onError={() => {
               if (controller.current && video.current?.error) {
@@ -380,6 +435,7 @@ export default function Monitor(props: Props) {
               }
             }}
           />
+          <canvas ref={still} aria-label="Анализируемое изображение" style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"contain",opacity:active && source.kind==="image" ? 1 : 0}} />
           <canvas
             aria-hidden
             ref={ink}
@@ -406,7 +462,8 @@ export default function Monitor(props: Props) {
                     ? "Веб-камера этого устройства"
                     : source.kind === "example"
                       ? "Синтетический пример"
-                      : "Локальный видеофайл"}
+                      : source.kind === "industrial" ? "Промышленное видео"
+                      : source.kind === "image" ? "Локальное изображение" : "Локальный видеофайл"}
               </p>
             </div>
           )}
@@ -450,8 +507,9 @@ export default function Monitor(props: Props) {
         </Button>
         <span className="inline-flex items-center gap-2 text-sm">
           <Cpu size={15} />{" "}
-          {active ? `ИИ · ${fps.toFixed(1)} кадр/с` : "ИИ ожидает запуска"}
+          {active ? source.kind === "image" ? "ИИ · изображение обработано" : `ИИ · ${fps.toFixed(1)} кадр/с` : "ИИ ожидает запуска"}
         </span>
+        {detections && <span className="text-sm" aria-live="polite">Каски: {detections.helmets} · Без каски: {detections.missing}</span>}
       </div>
       {error && (
         <p
