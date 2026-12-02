@@ -14,6 +14,7 @@ import {
 import { Button } from "./ui/button";
 import { createDetector, drawBoxes } from "../lib/vision";
 import { ConfirmationGate } from "../lib/vision-math";
+import { drawZone, zoneEntries, type ZoneRect } from "../lib/safety-zones";
 
 type Evidence = { photo: string; video?: Blob; confidence: number; time: number; type?: string };
 type Props = {
@@ -110,7 +111,7 @@ function recordClip(
   }
 }
 function incidentType(classId?: number) {
-  return classId === 4 ? "Отсутствие защитного жилета" : "Отсутствие защитной каски";
+  return classId === 100 ? "Вход в ограниченную зону" : classId === 4 ? "Отсутствие защитного жилета" : "Отсутствие защитной каски";
 }
 function reason(error: unknown) {
   if (error instanceof DOMException) {
@@ -146,6 +147,11 @@ export default function Monitor(props: Props) {
     [fps, setFps] = useState(0),
     [pct, setPct] = useState<number | null>(null),
     [captured, setCaptured] = useState(false);
+  const [zoneEnabled, setZoneEnabled] = useState(false);
+  const [restricted, setRestricted] = useState<ZoneRect>({x:.3,y:.4,w:.4,h:.55});
+  const zoneNow = useRef({ enabled: zoneEnabled, rect: restricted });
+  zoneNow.current = { enabled: zoneEnabled, rect: restricted };
+  const [zoneHits, setZoneHits] = useState(0);
   const [detections, setDetections] = useState<{ helmets: number; missing: number; vests: number; missingVests: number } | null>(null);
   const stop = useCallback(() => {
     controller.current?.abort();
@@ -158,6 +164,7 @@ export default function Monitor(props: Props) {
     setFps(0);
     setCaptured(false);
     setDetections(null);
+    setZoneHits(0);
     setStatus("Мониторинг остановлен");
     capture.current = null;
     if (ink.current)
@@ -262,21 +269,25 @@ export default function Monitor(props: Props) {
             display.height = frame.height;
             display.getContext("2d")!.drawImage(frame, 0, 0);
           }
+          const entered = zoneNow.current.enabled ? zoneEntries(boxes, zoneNow.current.rect) : [];
+          if (zoneNow.current.enabled) drawZone(frame.getContext("2d")!, zoneNow.current.rect, entered.length > 0);
           drawBoxes(frame.getContext("2d")!, boxes);
           const photo = frame.toDataURL("image/jpeg", 0.84);
           if (ink.current) {
             ink.current.width = frame.width;
             ink.current.height = frame.height;
+            if (zoneNow.current.enabled) drawZone(ink.current.getContext("2d")!, zoneNow.current.rect, entered.length > 0);
             drawBoxes(ink.current.getContext("2d")!, boxes);
           }
           capture.current = frame;
           setCaptured(true);
+          setZoneHits(entered.length);
           setDetections({ helmets: boxes.filter(b => b.classId === 1).length, missing: boxes.filter(b => b.classId === 2).length, vests: boxes.filter(b => b.classId === 3).length, missingVests: boxes.filter(b => b.classId === 4).length });
           setPct(null);
           setStatus(boxes.length ? "Анализ изображения завершён" : "Объекты не обнаружены");
           setActive(true);
           const missing = boxes.filter(b => b.missing);
-          for (const box of missing) receive({ photo, confidence: box.confidence, time: Date.now(), type: incidentType(box.classId) });
+          for (const box of [...missing, ...entered]) receive({ photo, confidence: box.confidence, time: Date.now(), type: incidentType(box.classId) });
           await new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
         } finally { bitmap.close(); }
         return;
@@ -289,7 +300,7 @@ export default function Monitor(props: Props) {
       setPreviewing(false);
       latest.current.onActive(true);
       const frame = document.createElement("canvas"),
-        gate = new ConfirmationGate();
+        gate = new ConfirmationGate(), zoneGate = new ConfirmationGate();
       let previous = performance.now(),
         lastTime = -1;
       while (!signal.aborted && !el.ended) {
@@ -303,23 +314,27 @@ export default function Monitor(props: Props) {
           );
           signal.throwIfAborted();
           setDetections({ helmets: boxes.filter(b => b.classId === 1).length, missing: boxes.filter(b => b.classId === 2).length, vests: boxes.filter(b => b.classId === 3).length, missingVests: boxes.filter(b => b.classId === 4).length });
+          const entered = zoneNow.current.enabled ? zoneEntries(boxes, zoneNow.current.rect) : [];
+          setZoneHits(entered.length);
           const overlay = ink.current;
           if (overlay) {
             overlay.width = frame.width;
             overlay.height = frame.height;
+            if (zoneNow.current.enabled) drawZone(overlay.getContext("2d")!, zoneNow.current.rect, entered.length > 0);
             drawBoxes(overlay.getContext("2d")!, boxes);
           }
+          if (zoneNow.current.enabled) drawZone(frame.getContext("2d")!, zoneNow.current.rect, entered.length > 0);
           drawBoxes(frame.getContext("2d")!, boxes);
           capture.current = frame;
           setCaptured(true);
           const now = performance.now();
           setFps(Math.min(99, 1000 / Math.max(1, now - previous)));
           previous = now;
-          const confirmed = gate.step(
+          const confirmed = [...gate.step(
             boxes,
             now,
             Math.max(1, cfg.cooldown) * 1000,
-          );
+          ), ...zoneGate.step(entered, now, Math.max(1, cfg.cooldown) * 1000)];
           if (confirmed.length && sourceConfig.kind !== "example") {
             const time = Date.now();
             const photo = frame.toDataURL("image/jpeg", 0.84);
@@ -356,6 +371,11 @@ export default function Monitor(props: Props) {
   }
   return (
     <section className="space-y-4" aria-label="Рабочий мониторинг">
+      <div className="sv-zone-settings">
+        <label><input type="checkbox" checked={zoneEnabled} onChange={e=>setZoneEnabled(e.target.checked)}/> Контроль ограниченной зоны (геометрия кадра)</label>
+        {zoneEnabled && <div className="sv-zone-sliders">{(["x","y","w","h"] as const).map((key)=><label key={key}>{({x:"Слева",y:"Сверху",w:"Ширина",h:"Высота"})[key]}: {Math.round(restricted[key]*100)}%<input type="range" min="0" max={key==="x"||key==="y"?90:100} step="5" value={Math.round(restricted[key]*100)} onChange={e=>setRestricted(prev=>{const value=Number(e.target.value)/100;return {...prev,[key]:key==="x"||key==="y"?Math.min(value,1-prev[key==="x"?"w":"h"]):Math.min(value,1-prev[key==="w"?"x":"y"])};})}/></label>)}</div>}
+        {zoneEnabled && <small>Зона задана долями изображения; вход определяется по нижней точке рамки человека. Для видео требуется три кадра подряд.</small>}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button
           disabled={busy}
@@ -379,6 +399,7 @@ export default function Monitor(props: Props) {
         <Button disabled={busy} onClick={async () => { try { const response = await fetch("/scenes/tests/vest.webp"); if (!response.ok) throw Error(); setSource({ kind: "image", file: new File([await response.blob()], "Тест · защитный жилет.webp", { type: "image/webp" }) }); setStatus("Тестовое изображение жилета выбрано"); } catch { setError("Тестовое изображение недоступно"); } }}>
           <ImageUp size={16}/> Тест: жилет
         </Button>
+        <Button disabled={busy} onClick={async () => { try { const response = await fetch("/scenes/tests/zone.webp"); if (!response.ok) throw Error(); setZoneEnabled(true); setRestricted({x:.3,y:.4,w:.4,h:.55}); setSource({kind:"image",file:new File([await response.blob()],"Тест · ограниченная зона.webp",{type:"image/webp"})}); setStatus("Тестовое изображение зоны выбрано"); } catch {setError("Тестовое изображение недоступно");} }}><ImageUp size={16}/> Тест: зона</Button>
         <input hidden id="safevision-image-input" type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { const file=e.target.files?.[0]; if(file) setSource({kind:"image",file}); e.target.value=""; }} />
         <Button
           disabled={busy}
@@ -522,7 +543,7 @@ export default function Monitor(props: Props) {
           <Cpu size={15} />{" "}
           {active ? source.kind === "image" ? "ИИ · изображение обработано" : `ИИ · ${fps.toFixed(1)} кадр/с` : "ИИ ожидает запуска"}
         </span>
-        {detections && <span className="text-sm" aria-live="polite">Каски: {detections.helmets} · Без каски: {detections.missing} · Жилеты: {detections.vests} · Без жилета: {detections.missingVests}</span>}
+        {detections && <span className="text-sm" aria-live="polite">Зона: {zoneEnabled ? zoneHits : "выкл."} · Каски: {detections.helmets} · Без каски: {detections.missing} · Жилеты: {detections.vests} · Без жилета: {detections.missingVests}</span>}
       </div>
       {error && (
         <p

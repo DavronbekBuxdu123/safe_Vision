@@ -119,7 +119,7 @@ export async function createDetector(
             frame.width,
             frame.height,
             threshold,
-            [1, 2, 3, 4],
+            [0, 1, 2, 3, 4],
           );
         } finally {
           out.dispose();
@@ -136,12 +136,12 @@ export function drawBoxes(ctx: CanvasRenderingContext2D, boxes: Box[]) {
   ctx.font = `600 ${size}px system-ui`;
   ctx.lineWidth = Math.max(2, w / 340);
   for (const b of boxes) {
-    const color = b.missing ? "#d7263d" : "#048756",
+    const color = b.missing ? "#d7263d" : b.classId === 0 ? "#2589ff" : "#048756",
       x = b.x * w,
       y = b.y * h;
     ctx.strokeStyle = color;
     ctx.strokeRect(x, y, b.w * w, b.h * h);
-    const name = b.classId === 3 ? "Жилет" : b.classId === 4 ? "Без жилета" : b.missing ? "Без каски" : "Каска";
+    const name = b.classId === 0 ? "Человек" : b.classId === 3 ? "Жилет" : b.classId === 4 ? "Без жилета" : b.missing ? "Без каски" : "Каска";
     const label = `${name} ${Math.round(b.confidence * 100)}%`;
     const textW = ctx.measureText(label).width + 10,
       lx = Math.max(0, Math.min(x, w - textW)),

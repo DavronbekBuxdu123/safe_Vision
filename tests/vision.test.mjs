@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { zoneEntries } from "../lib/safety-zones.ts";
 import { ConfirmationGate, decode, letterbox } from "../lib/vision-math.ts";
 const target = {
   missing: true,
@@ -52,4 +53,12 @@ test("Отсутствие жилета декодируется отдельн�
   for(const time of [0,100]) assert.equal(gate.step(boxes,time,5000).length,0);
   assert.deepEqual(gate.step(boxes,200,5000).map(b=>b.classId),[2,4]);
   assert.equal(gate.step(boxes,300,5000).length,0);
+});
+
+test("Граница зоны учитывает нижнюю точку настоящего person-box", () => {
+  const person={x:.4,y:.3,w:.1,h:.5,confidence:.8,missing:false,classId:0};
+  const zone={x:.3,y:.4,w:.4,h:.55};
+  assert.equal(zoneEntries([person],zone).length,1);
+  assert.equal(zoneEntries([{...person,x:.85}],zone).length,0);
+  assert.equal(zoneEntries([{...person,classId:1}],zone).length,0);
 });
