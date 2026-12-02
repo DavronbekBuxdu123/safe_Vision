@@ -138,7 +138,7 @@ export function seedStore(now = Date.now()): Store {
     }
   }
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     settings: { ...defaultSettings },
     cameras,
     incidents,
@@ -268,8 +268,16 @@ export async function loadStore(): Promise<Store> {
     req.onsuccess = () => {
       const prior = req.result as Snapshot | undefined;
       const existing = prior?.data ?? seedStore();
-      const additions = existing.schemaVersion === 2 ? [] : baseCameras.filter(camera => !existing.cameras.some(c => c.id === camera.id));
-      const migrated = existing.schemaVersion === 2 ? existing : {...existing, schemaVersion: 2, cameras: [...existing.cameras, ...additions]};
+      const upgraded = (existing.schemaVersion ?? 1) < 3;
+      const template = upgraded ? seedStore() : undefined;
+      const knownCameras = new Set(existing.cameras.map(camera => camera.id));
+      const knownIncidents = new Set(existing.incidents.map(incident => incident.id));
+      const migrated = upgraded && template ? {
+        ...existing,
+        schemaVersion: 3,
+        cameras: [...existing.cameras, ...template.cameras.filter(camera => !knownCameras.has(camera.id) && camera.mode === "demo")],
+        incidents: [...existing.incidents, ...template.incidents.filter(incident => !knownIncidents.has(incident.id))].sort((a,b)=>b.time-a.time),
+      } : existing;
       const data = prune(migrated);
       // A local input stream cannot remain connected across page loads.
       const wasLive = data.cameras.some(

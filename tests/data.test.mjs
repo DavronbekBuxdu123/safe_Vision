@@ -12,7 +12,8 @@ import { POST } from "../app/api/telegram/route.ts";
 
 test("seed has local offline camera and marked demo evidence only", () => {
   const store = seedStore();
-  assert.ok(store.incidents.length > 30);
+  assert.ok(store.incidents.length >= 150 && store.incidents.length <= 250);
+  assert.equal(store.cameras.filter(c => c.mode === "demo").length, 16);
   assert.ok(
     store.incidents.every(
       (i) => i.mode === "demo" && i.photo.startsWith("/scenes/"),
