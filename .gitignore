@@ -6,3 +6,8 @@ node_modules/
 public/ort/
 public/runtime/
 public/models/*.onnx
+
+.codex/
+out/
+dist/
+.next-dev/

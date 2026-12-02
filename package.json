@@ -1,0 +1,42 @@
+{
+  "name": "safevision",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "next build && node scripts/standalone.mjs",
+    "start": "node --env-file-if-exists=.env.local .next/standalone/server.js",
+    "typecheck": "tsc --noEmit",
+    "postinstall": "node scripts/model-runtime.mjs",
+    "test": "node --experimental-strip-types --test tests/*.test.*",
+    "model:setup": "node scripts/model-download.mjs",
+    "build:preview": "npm run build && node scripts/preview-static.mjs && node scripts/model-split.mjs out"
+  },
+  "dependencies": {
+    "@radix-ui/react-slot": "1.2.3",
+    "autoprefixer": "10.4.21",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "framer-motion": "12.23.24",
+    "lucide-react": "0.468.0",
+    "next": "15.5.29",
+    "onnxruntime-web": "1.22.0",
+    "postcss": "8.5.6",
+    "react": "19.1.8",
+    "react-dom": "19.1.8",
+    "recharts": "2.15.4",
+    "tailwind-merge": "2.6.0",
+    "tailwindcss": "3.4.17"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.30",
+    "@types/react": "19.1.8",
+    "@types/react-dom": "19.1.6",
+    "fake-indexeddb": "^6.2.4",
+    "typescript": "5.8.3"
+  },
+  "overrides": {
+    "motion-dom": "12.23.23",
+    "motion-utils": "12.23.6"
+  }
+}

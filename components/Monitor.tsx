@@ -1,0 +1,470 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Aperture,
+  Camera,
+  Cpu,
+  FileVideo,
+  Maximize,
+  Play,
+  Square,
+  Video,
+} from "lucide-react";
+import { Button } from "./ui/button";
+import { createDetector, drawBoxes } from "../lib/vision";
+import { ConfirmationGate } from "../lib/vision-math";
+
+type Evidence = { photo: string; video?: Blob; confidence: number };
+type Props = {
+  settings: { threshold: number; interval: number; cooldown: number };
+  camera: string;
+  zone: string;
+  onIncident: (e: Evidence) => void;
+  onActive: (v: boolean) => void;
+};
+type Source =
+  | { kind: "camera" }
+  | { kind: "example" }
+  | { kind: "file"; file: File };
+function snapshot(video: HTMLVideoElement, canvas: HTMLCanvasElement) {
+  if (!video.videoWidth || !video.videoHeight || video.readyState < 2)
+    return false;
+  const scale = Math.min(1, 1280 / video.videoWidth, 960 / video.videoHeight);
+  const w = Math.round(video.videoWidth * scale),
+    h = Math.round(video.videoHeight * scale);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  canvas.getContext("2d")!.drawImage(video, 0, 0, w, h);
+  return true;
+}
+function recordClip(
+  video: HTMLVideoElement,
+  signal: AbortSignal,
+): Promise<Blob | undefined> {
+  if (!window.MediaRecorder || signal.aborted)
+    return Promise.resolve(undefined);
+  let stream: MediaStream | undefined;
+  try {
+    const canvas = document.createElement("canvas");
+    if (!snapshot(video, canvas) || !canvas.captureStream)
+      return Promise.resolve(undefined);
+    stream = canvas.captureStream(12);
+    const mimeType = ["video/webm;codecs=vp8", "video/webm", "video/mp4"].find(
+      (t) => MediaRecorder.isTypeSupported(t),
+    );
+    const recorder = new MediaRecorder(
+      stream,
+      mimeType ? { mimeType, videoBitsPerSecond: 1100000 } : undefined,
+    );
+    return new Promise((resolve) => {
+      const chunks: Blob[] = [];
+      let finished = false;
+      function finish() {
+        if (finished) return;
+        finished = true;
+        clearInterval(redraw);
+        clearTimeout(timeout);
+        clearTimeout(watchdog);
+        signal.removeEventListener("abort", stop);
+        stream?.getTracks().forEach((t) => t.stop());
+        resolve(
+          chunks.some((c) => c.size)
+            ? new Blob(chunks, { type: recorder.mimeType })
+            : undefined,
+        );
+      }
+      function stop() {
+        try {
+          if (recorder.state !== "inactive") recorder.stop();
+          else finish();
+        } catch {
+          finish();
+        }
+      }
+      const redraw = setInterval(() => {
+        if (video.ended || video.paused) stop();
+        else snapshot(video, canvas);
+      }, 85);
+      const timeout = setTimeout(stop, 3000),
+        watchdog = setTimeout(finish, 4200);
+      recorder.ondataavailable = (e) => {
+        if (e.data.size) chunks.push(e.data);
+      };
+      recorder.onstop = finish;
+      recorder.onerror = stop;
+      signal.addEventListener("abort", stop, { once: true });
+      try {
+        recorder.start(500);
+      } catch {
+        finish();
+      }
+    });
+  } catch {
+    stream?.getTracks().forEach((t) => t.stop());
+    return Promise.resolve(undefined);
+  }
+}
+function reason(error: unknown) {
+  if (error instanceof DOMException) {
+    if (error.name === "NotAllowedError")
+      return "Доступ к камере запрещён. Разрешите видеозахват в настройках браузера.";
+    if (error.name === "NotFoundError")
+      return "Веб-камера не найдена. Подключите устройство или выберите видеофайл.";
+    if (error.name === "NotReadableError")
+      return "Камера занята или отключена.";
+    if (error.name === "NotSupportedError")
+      return "Этот формат видео не поддерживается браузером.";
+  }
+  if (error instanceof Error && /[А-Яа-яЁё]/.test(error.message))
+    return error.message;
+  return "Не удалось запустить анализ. Проверьте доступность локальной модели и поддержку WebAssembly в браузере.";
+}
+export default function Monitor(props: Props) {
+  const latest = useRef(props);
+  latest.current = props;
+  const video = useRef<HTMLVideoElement>(null),
+    screen = useRef<HTMLDivElement>(null),
+    ink = useRef<HTMLCanvasElement>(null),
+    capture = useRef<HTMLCanvasElement | null>(null);
+  const controller = useRef<AbortController | null>(null),
+    fileInput = useRef<HTMLInputElement>(null);
+  const [source, setSource] = useState<Source>({ kind: "camera" }),
+    [status, setStatus] = useState("Ожидание запуска"),
+    [busy, setBusy] = useState(false),
+    [active, setActive] = useState(false),
+    [error, setError] = useState(""),
+    [fps, setFps] = useState(0),
+    [pct, setPct] = useState<number | null>(null),
+    [captured, setCaptured] = useState(false);
+  const stop = useCallback(() => {
+    controller.current?.abort();
+    controller.current = null;
+    latest.current.onActive(false);
+    setActive(false);
+    setBusy(false);
+    setPct(null);
+    setFps(0);
+    setCaptured(false);
+    setStatus("Мониторинг остановлен");
+    capture.current = null;
+    if (ink.current)
+      ink.current
+        .getContext("2d")
+        ?.clearRect(0, 0, ink.current.width, ink.current.height);
+  }, []);
+  useEffect(
+    () => () => {
+      controller.current?.abort();
+      controller.current = null;
+      latest.current.onActive(false);
+    },
+    [],
+  );
+  useEffect(() => {
+    if (controller.current) stop();
+  }, [props.camera, props.zone, stop]);
+  async function start() {
+    if (controller.current || !video.current) return;
+    const abort = new AbortController(),
+      { signal } = abort;
+    controller.current = abort;
+    const el = video.current,
+      sourceConfig = source,
+      receive = props.onIncident;
+    let stream: MediaStream | undefined,
+      url: string | undefined,
+      detector: Awaited<ReturnType<typeof createDetector>> | undefined;
+    const releaseSource = () => {
+      stream?.getTracks().forEach((t) => t.stop());
+      el.pause();
+      el.removeAttribute("src");
+      el.srcObject = null;
+      el.load();
+      if (url) URL.revokeObjectURL(url);
+    };
+    signal.addEventListener("abort", releaseSource, { once: true });
+    setError("");
+    setBusy(true);
+    setStatus("Подготовка источника");
+    setCaptured(false);
+    try {
+      if (sourceConfig.kind === "camera") {
+        if (!navigator.mediaDevices?.getUserMedia)
+          throw Error("Для камеры требуется HTTPS или localhost.");
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        });
+        if (signal.aborted) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        el.srcObject = stream;
+        stream.getVideoTracks()[0]?.addEventListener(
+          "ended",
+          () => {
+            if (!signal.aborted) {
+              stop();
+              setError("Камера отключена.");
+            }
+          },
+          { once: true, signal },
+        );
+      } else if (sourceConfig.kind === "example") {
+        el.src = "/scenes/analysis-example.mp4";
+      } else {
+        url = URL.createObjectURL(sourceConfig.file);
+        el.src = url;
+      }
+      el.loop = sourceConfig.kind === "example";
+      setStatus("Загрузка модели");
+      setPct(0);
+      detector = await createDetector((p) => {
+        if (!signal.aborted) {
+          setPct(p);
+          if (p === 99) setStatus("Подготовка модели");
+        }
+      }, signal);
+      signal.throwIfAborted();
+      await el.play();
+      signal.throwIfAborted();
+      setPct(null);
+      setStatus("Анализ выполняется");
+      setActive(true);
+      latest.current.onActive(true);
+      const frame = document.createElement("canvas"),
+        gate = new ConfirmationGate();
+      let previous = performance.now(),
+        lastTime = -1;
+      while (!signal.aborted && !el.ended) {
+        const tick = performance.now(),
+          cfg = latest.current.settings;
+        if (el.currentTime !== lastTime && snapshot(el, frame)) {
+          lastTime = el.currentTime;
+          const boxes = await detector.run(
+            frame,
+            cfg.threshold > 1 ? cfg.threshold / 100 : cfg.threshold,
+          );
+          signal.throwIfAborted();
+          const overlay = ink.current;
+          if (overlay) {
+            overlay.width = frame.width;
+            overlay.height = frame.height;
+            drawBoxes(overlay.getContext("2d")!, boxes);
+          }
+          drawBoxes(frame.getContext("2d")!, boxes);
+          capture.current = frame;
+          setCaptured(true);
+          const now = performance.now();
+          setFps(Math.min(99, 1000 / Math.max(1, now - previous)));
+          previous = now;
+          const confirmed = gate.step(
+            boxes,
+            now,
+            Math.max(1, cfg.cooldown) * 1000,
+          );
+          if (confirmed.length && sourceConfig.kind !== "example") {
+            const photo = frame.toDataURL("image/jpeg", 0.84);
+            void recordClip(el, signal).then((video) => {
+              for (const box of confirmed)
+                receive({ photo, video, confidence: box.confidence });
+            });
+          }
+        }
+        await new Promise((resolve) =>
+          setTimeout(
+            resolve,
+            Math.max(15, cfg.interval - (performance.now() - tick)),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!signal.aborted) setError(reason(e));
+    } finally {
+      if (controller.current === abort) {
+        const completed = sourceConfig.kind === "file" && el.ended;
+        stop();
+        if (completed) setStatus("Видео обработано");
+      }
+      if (detector) await detector.release().catch(() => {});
+    }
+  }
+  function download() {
+    if (!capture.current) return;
+    const a = document.createElement("a");
+    a.href = capture.current.toDataURL("image/jpeg", 0.9);
+    a.download = `SafeVision-${Date.now()}.jpg`;
+    a.click();
+  }
+  return (
+    <section className="space-y-4" aria-label="Рабочий мониторинг">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          disabled={busy}
+          aria-pressed={source.kind === "camera"}
+          variant={source.kind === "camera" ? "primary" : "default"}
+          onClick={() => setSource({ kind: "camera" })}
+        >
+          <Video size={16} /> Веб-камера
+        </Button>
+        <Button
+          disabled={busy}
+          aria-pressed={source.kind === "file"}
+          variant={source.kind === "file" ? "primary" : "default"}
+          onClick={() => fileInput.current?.click()}
+        >
+          <FileVideo size={16} /> Выбрать видео
+        </Button>
+        <Button
+          disabled={busy}
+          aria-pressed={source.kind === "example"}
+          variant={source.kind === "example" ? "primary" : "default"}
+          onClick={() => setSource({ kind: "example" })}
+        >
+          <Cpu size={16} /> Пример для ИИ
+        </Button>
+        <input
+          hidden
+          ref={fileInput}
+          type="file"
+          accept="video/*"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) setSource({ kind: "file", file });
+            e.target.value = "";
+          }}
+        />
+        {source.kind === "file" && (
+          <small className="break-all">{source.file.name}</small>
+        )}
+      </div>
+      {source.kind === "example" && (
+        <p className="text-sm" style={{ color: "var(--muted)" }}>
+          Синтетическое видео по кругу. Рамки вычисляет модель ONNX. Проверка
+          примера не создаёт рабочих событий и уведомлений.
+        </p>
+      )}
+      <div
+        ref={screen}
+        style={{
+          background: "#101c30",
+          borderRadius: 15,
+          overflow: "hidden",
+          color: "#f4f8ff",
+        }}
+      >
+        <div
+          className="relative grid place-items-center"
+          style={{ height: "min(54vh,560px)", minHeight: 230 }}
+        >
+          <video
+            ref={video}
+            muted
+            playsInline
+            aria-label="Источник видео"
+            style={{
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              height: "100%",
+              objectFit: "contain",
+              opacity: active ? 1 : 0,
+            }}
+            onError={() => {
+              if (controller.current && video.current?.error) {
+                stop();
+                setError("Браузер не смог прочитать источник видео.");
+              }
+            }}
+          />
+          <canvas
+            aria-hidden
+            ref={ink}
+            style={{
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              height: "100%",
+              objectFit: "contain",
+              pointerEvents: "none",
+            }}
+          />
+          {!active && (
+            <div className="text-center p-4" style={{ zIndex: 1 }}>
+              <Aperture
+                size={40}
+                style={{ margin: "0 auto 12px", color: "#8aaaff" }}
+              />
+              <b>{busy ? status : "Источник готов к подключению"}</b>
+              <p style={{ color: "#bbcae2", marginTop: 5 }}>
+                {busy && pct !== null
+                  ? `${pct} %`
+                  : source.kind === "camera"
+                    ? "Веб-камера этого устройства"
+                    : source.kind === "example"
+                      ? "Синтетический пример"
+                      : "Локальный видеофайл"}
+              </p>
+            </div>
+          )}
+        </div>
+        <div
+          className="flex justify-between flex-wrap gap-2 p-3"
+          style={{ background: "#152339" }}
+        >
+          <strong>
+            {props.camera} · {props.zone}
+          </strong>
+          <span aria-live="polite">
+            {active ? "Источник подключён" : status}
+          </span>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {busy ? (
+          <Button onClick={stop}>
+            <Square size={15} /> Остановить
+          </Button>
+        ) : (
+          <Button variant="primary" onClick={start}>
+            <Play size={15} /> Начать анализ
+          </Button>
+        )}
+        <Button onClick={download} disabled={!captured}>
+          <Camera size={16} /> Сохранить кадр
+        </Button>
+        <Button
+          onClick={async () => {
+            try {
+              if (document.fullscreenElement) await document.exitFullscreen();
+              else await screen.current?.requestFullscreen();
+            } catch {
+              setError("Полноэкранный режим недоступен.");
+            }
+          }}
+        >
+          <Maximize size={16} /> Полный экран
+        </Button>
+        <span className="inline-flex items-center gap-2 text-sm">
+          <Cpu size={15} />{" "}
+          {active ? `ИИ · ${fps.toFixed(1)} кадр/с` : "ИИ ожидает запуска"}
+        </span>
+      </div>
+      {error && (
+        <p
+          role="alert"
+          className="rounded-lg border p-3"
+          style={{ color: "var(--text)", borderColor: "#d97474" }}
+        >
+          {error}
+        </p>
+      )}
+      <small style={{ color: "var(--muted)" }}>
+        Используйте разрешённые записи. Кадры анализируются на этом устройстве.
+        Событие после трёх последовательных обнаружений проверяет специалист.
+      </small>
+    </section>
+  );
+}

@@ -1,0 +1,41 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { ConfirmationGate, decode, letterbox } from "../lib/vision-math.ts";
+const target = {
+  missing: true,
+  x: 0.2,
+  y: 0.1,
+  w: 0.1,
+  h: 0.15,
+  confidence: 0.85,
+};
+test("Поля 16:9 удаляются при обратном отображении, NMS подавляет дубликаты", () => {
+  assert.deepEqual(letterbox(1280, 720), { x: 0, y: 140, w: 640, h: 360 });
+  const n = 3,
+    raw = new Float32Array(18 * n);
+  for (let i = 0; i < n; i++) {
+    raw[i] = 320;
+    raw[n + i] = 320;
+    raw[2 * n + i] = 128;
+    raw[3 * n + i] = 72;
+    raw[(i === 2 ? 5 : 6) * n + i] = 0.9 - i * 0.05;
+  }
+  const boxes = decode(raw, n, 1280, 720, 0.5);
+  assert.equal(boxes.length, 2);
+  assert.equal(boxes[0].missing, true);
+  assert.equal(boxes[1].missing, false);
+  assert.equal(boxes[0].x, 0.4);
+  assert.equal(boxes[0].y, 0.4);
+});
+test("Нужны три последовательных наблюдения одной области; повтор блокируется", () => {
+  const gate = new ConfirmationGate();
+  gate.step([target], 0, 5000);
+  gate.step([], 200, 5000);
+  for (const t of [400, 600])
+    assert.equal(gate.step([target], t, 5000).length, 0);
+  assert.equal(gate.step([target], 800, 5000).length, 1);
+  assert.equal(gate.step([target], 1000, 5000).length, 0);
+  assert.equal(gate.step([{ ...target, x: 0.7 }], 1200, 5000).length, 0);
+  assert.equal(gate.step([{ ...target, x: 0.7 }], 1400, 5000).length, 0);
+  assert.equal(gate.step([{ ...target, x: 0.7 }], 1600, 5000).length, 1);
+});
