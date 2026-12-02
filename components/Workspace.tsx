@@ -15,6 +15,7 @@ import {
   CircleDot,
   Clapperboard,
   Clock3,
+  Cpu,
   Focus,
   HardHat,
   LayoutDashboard,
@@ -587,6 +588,7 @@ export default function Workspace() {
                   </button>
                 ))}
               </div>
+              <div className="ops-strip"><span><CameraIcon size={16}/>Камер на объекте <b>{cameras.length}</b></span><span><Video size={16}/>Без сигнала <b>{cameras.filter(c=>!c.online).length}</b></span><span><Clock3 size={16}/>На проверке <b>{rows.filter(i=>i.status==='pending').length}</b></span><span><ShieldCheck size={16}/>Ложные сигналы <b>{rows.filter(i=>i.status==='false').length}</b></span><span><Cpu size={16}/>ИИ <b>{mode==='demo'?'Учебный сценарий':'Запускается в мониторинге'}</b></span></div>
               <div className="dash-grid">
                 <section className="panel preview-panel">
                   <Heading over="Видеомониторинг" title="Обзор камеры">
@@ -656,6 +658,7 @@ export default function Workspace() {
                   )}
                 </section>
               </div>
+              {mode==="demo"&&<section className="panel dash-camera-section"><Heading over="Объект" title="Камеры площадки"><button className="textbtn" onClick={()=>go("cameras")}>Парк камер</button></Heading><div className="dash-camera-list">{cameras.slice(0,4).map(c=><button key={c.id} onClick={()=>{setCameraId(c.id);go("monitor")}}><div className="dash-camera-visual">{c.online?<Scene camera={c.id}/>:<div className="no-video">Нет сигнала</div>}</div><strong>{c.zone}</strong><small>{c.id} · {c.online?'Учебный сигнал':'Нет сигнала'}</small></button>)}</div></section>}
               <div className="dash-grid lower">
                 <Trend incidents={rows} />
                 <section className="panel">
