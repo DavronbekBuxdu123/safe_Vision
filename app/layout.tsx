@@ -8,7 +8,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ru">
+    <html lang="ru" translate="no">
+      <head><meta name="google" content="notranslate" /></head>
       <body><ThemeBoot/>{children}</body>
     </html>
   );
