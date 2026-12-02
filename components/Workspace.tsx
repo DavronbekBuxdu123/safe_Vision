@@ -644,7 +644,7 @@ export default function Workspace() {
                         <span
                           className={"eventicon " + (i === 0 ? "fresh" : "")}
                         >
-                          <HardHat size={19} />
+                          {r.photo ? <img src={r.photo} alt="Снимок события" loading="lazy" /> : <HardHat size={19} />}
                         </span>
                         <span className="event-copy">
                           <strong>{r.type}</strong>
