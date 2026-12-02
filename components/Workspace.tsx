@@ -145,7 +145,7 @@ function CameraFrame({ cam, alarm }: { cam: Camera; alarm: boolean }) {
       <div className="frame-top">
         <span>
           <i className={cam.online ? "dot" : "dot off"} />
-          {cam.online ? "ДЕМО" : "НЕТ СИГНАЛА"}
+          {cam.online ? "ФОТОАРХИВ · ДЕМО" : "НЕТ СИГНАЛА · ДЕМО"}
         </span>
         <span>{cam.id}</span>
       </div>
@@ -620,7 +620,7 @@ export default function Workspace() {
                     <Radio size={15} />
                     <span>
                       {mode === "demo"
-                        ? "Синтетическая сцена"
+                        ? "Фотоархив · демо"
                         : "Локальный источник"}
                     </span>
                     <button onClick={() => go("cameras")}>
@@ -663,7 +663,7 @@ export default function Workspace() {
                   )}
                 </section>
               </div>
-              {mode==="demo"&&<section className="panel dash-camera-section"><Heading over="Объект" title="Камеры площадки"><button className="textbtn" onClick={()=>go("cameras")}>Парк камер</button></Heading><div className="dash-camera-list">{cameras.slice(0,4).map(c=><button key={c.id} onClick={()=>{setCameraId(c.id);go("monitor")}}><div className="dash-camera-visual">{c.online?<Scene camera={c.id}/>:<div className="no-video">Нет сигнала</div>}</div><strong>{c.zone}</strong><small>{c.id} · {c.online?'Учебный сигнал':'Нет сигнала'}</small></button>)}</div></section>}
+              {mode==="demo"&&<section className="panel dash-camera-section"><Heading over="Объект" title="Камеры площадки"><button className="textbtn" onClick={()=>go("cameras")}>Парк камер</button></Heading><div className="dash-camera-list">{cameras.slice(0,4).map(c=><button key={c.id} onClick={()=>{setCameraId(c.id);go("monitor")}}><div className="dash-camera-visual">{c.online?<Scene camera={c.id}/>:<div className="no-video">Нет сигнала</div>}</div><strong>{c.zone}</strong><small>{c.id} · {c.online?'Фотоархив · демо':'Нет сигнала · демо'}</small></button>)}</div></section>}
               <div className="dash-grid lower">
                 <Trend incidents={rows} />
                 <section className="panel">

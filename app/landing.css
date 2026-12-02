@@ -6,3 +6,6 @@
 @media(max-width:768px){.lp-hero{grid-template-columns:1fr;gap:46px}.lp-hero:after{background:linear-gradient(90deg,#061426f5,#071b35db)}.lp-visual{max-width:680px}.lp-preview,.lp-tech,.lp-problem{grid-template-columns:1fr;gap:32px}.lp-duo{gap:20px}}
 @media(max-width:480px){.lp-header{height:62px;padding:0 14px}.lp-logo{font-size:20px}.lp-nav-action{font-size:11px;gap:3px}.lp-nav-action svg{width:13px}.lp-hero{padding:52px 16px 70px}.lp h1{font-size:clamp(34px,10vw,43px);line-height:1.08}.lp-hero-copy>p{font-size:15px}.lp-actions{gap:8px}.lp-button{min-height:44px;padding:10px 12px}.lp-visual{width:100%;margin:0}.lp-alert{right:4px;bottom:-29px;max-width:90%;padding:8px}.lp-strip{flex-wrap:wrap;gap:7px}.lp-section{padding:58px 17px}.lp-steps,.lp-features,.lp-duo{grid-template-columns:1fr}.lp-footer{padding:24px 17px}}
 @media(max-width:390px){.lp-nav-action{max-width:112px;line-height:1.2}.lp-hero-note{gap:8px}.lp-visual-head{font-size:8px}.lp-alert i{margin-left:3px}}
+
+.lp-hero:before{background-image:url('/scenes/landing-industrial.webp')}
+.sv-demo-photo-missing{height:100%;display:grid;place-items:center;padding:24px;text-align:center;background:#0d2138;color:#adbfda;font-size:12px}

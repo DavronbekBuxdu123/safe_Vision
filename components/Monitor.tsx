@@ -225,7 +225,7 @@ export default function Monitor(props: Props) {
           { once: true, signal },
         );
       } else if (sourceConfig.kind === "example") {
-        el.src = "/scenes/analysis-example.mp4";
+        el.src = "/scenes/industrial-test.mp4";
       } else if (sourceConfig.kind === "industrial") {
         el.src = "/scenes/industrial-test.mp4";
       } else if (sourceConfig.kind === "file") {
@@ -403,8 +403,8 @@ export default function Monitor(props: Props) {
       </div>
       {source.kind === "example" && (
         <p className="text-sm" style={{ color: "var(--muted)" }}>
-          Синтетическое видео по кругу. Рамки вычисляет модель ONNX. Проверка
-          примера не создаёт рабочих событий и уведомлений.
+          Демонстрационная видеозапись строительной площадки по кругу. Рамки вычисляет модель ONNX.
+          Этот пример не создаёт рабочих событий и уведомлений.
         </p>
       )}
       {source.kind === "industrial" && <p className="text-sm" style={{color:"var(--muted)"}}>Реальная разрешённая запись строительной площадки. Обнаружения вычисляет ONNX. Если модель найдёт отсутствие каски в трёх кадрах подряд, событие попадёт в рабочий журнал.</p>}
@@ -467,7 +467,7 @@ export default function Monitor(props: Props) {
                   : source.kind === "camera"
                     ? "Веб-камера этого устройства"
                     : source.kind === "example"
-                      ? "Синтетический пример"
+                      ? "Архивная видеозапись · демо"
                       : source.kind === "industrial" ? "Промышленное видео"
                       : source.kind === "image" ? "Локальное изображение" : "Локальный видеофайл"}
               </p>

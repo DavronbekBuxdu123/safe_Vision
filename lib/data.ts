@@ -65,46 +65,28 @@ const defaultSettings: Settings = {
   mode: "demo",
   role: "specialist",
 };
-const baseCameras: Camera[] = [
-  {
-    id: "CAM-01",
-    name: "Камера 01",
-    zone: "Сборочный цех",
-    online: true,
-    mode: "demo",
-  },
-  {
-    id: "CAM-02",
-    name: "Камера 02",
-    zone: "Зона разгрузки",
-    online: true,
-    mode: "demo",
-  },
-  {
-    id: "CAM-03",
-    name: "Камера 03",
-    zone: "Склад материалов",
-    online: true,
-    mode: "demo",
-  },
-  {
-    id: "CAM-04",
-    name: "Камера 04",
-    zone: "Северный вход",
-    online: false,
-    mode: "demo",
-  },
-  {
-    id: "LOCAL-01",
-    name: "Локальная камера",
-    zone: "Рабочая зона",
-    online: false,
-    mode: "live",
-  },
+const demoCameraZones = [
+  "Производственный цех",
+  "Склад материалов",
+  "Строительная площадка",
+  "Сварочный участок",
+  "Зона разгрузки",
+  "Техническая зона",
+  "Производственная линия",
+  "Металлообрабатывающий цех",
+  "Логистический центр",
+  "Главный вход",
 ];
-
-const demoZones = ["Южный вход", "Производственная линия №1", "Производственная линия №2", "Металлообрабатывающий цех", "Сварочный участок", "Зона погрузчиков", "Строительная площадка", "Логистический центр", "Техническая зона", "Главный проход", "Ремонтная мастерская", "Зона повышенной опасности"];
-for (const [index, zone] of demoZones.entries()) baseCameras.splice(4 + index, 0, {id: `CAM-${String(index + 5).padStart(2, "0")}`, name: `Камера ${String(index + 5).padStart(2, "0")}`, zone, online: index % 5 !== 0, mode: "demo"});
+const baseCameras: Camera[] = [
+  ...demoCameraZones.map((zone, index) => ({
+    id: `CAM-${String(index + 1).padStart(2, "0")}`,
+    name: `Камера ${String(index + 1).padStart(2, "0")}`,
+    zone,
+    online: index !== 9,
+    mode: "demo" as const,
+  })),
+  { id: "LOCAL-01", name: "Локальная камера", zone: "Рабочая зона", online: false, mode: "live" },
+];
 
 export function seedStore(now = Date.now()): Store {
   const cameras = baseCameras.map((camera) => ({ ...camera }));
@@ -113,7 +95,7 @@ export function seedStore(now = Date.now()): Store {
   for (const [day, count] of counts.entries()) {
     for (let sequence = 0; sequence < count; sequence++) {
       const n = incidents.length;
-      const camera = cameras[(day * 3 + sequence) % 16];
+      const camera = cameras[(day * 3 + sequence) % demoCameraZones.length];
       const time =
         now - day * DAY - (6 + sequence * 83 + (day % 3) * 67) * MINUTE;
       incidents.push({

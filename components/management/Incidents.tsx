@@ -46,12 +46,7 @@ function IncidentDetails({
   toast,
 }: Pick<Props, "store" | "update" | "select" | "toast"> & { incident: Incident }) {
   const [note, setNote] = useState(incident.note);
-  const demoClip =
-    incident.mode === "demo" &&
-    /^\/scenes\/incident-[1-4]\.jpg$/.test(incident.photo)
-      ? incident.photo.replace("incident-", "clip-").replace(".jpg", ".mp4")
-      : "";
-  const clip = useObjectUrl(incident.video || demoClip);
+  const clip = useObjectUrl(incident.video);
   function review(status: Status) {
     update((s) => reviewIncident(s, incident.id, status, note.trim()));
     toast(statuses[status]);
@@ -68,13 +63,14 @@ function IncidentDetails({
       <h3>{incident.type}</h3>
       <div className="sv-evidence">
         {incident.photo ? (
-          <img src={incident.photo} alt="Кадр зафиксированного события" />
+          <img src={incident.photo} alt={incident.mode === "demo" ? "Иллюстративное фото площадки, учебное событие" : "Кадр зафиксированного события"} />
         ) : incident.mode === "demo" ? (
           <Scene camera={incident.camera} alert />
         ) : (
           <Empty title="Фотография недоступна" />
         )}
       </div>
+      {incident.mode === "demo" && <p className="sv-demo-evidence-note">Иллюстративное фото площадки · не является результатом ИИ или доказательством нарушения.</p>}
       <dl className="sv-meta">
         {[
           ["Время", dateTime(incident.time)],
@@ -104,7 +100,7 @@ function IncidentDetails({
             <a
               className="sv-action"
               href={clip}
-              download={`${incident.id}.${demoClip || incident.video?.type.includes("mp4") ? "mp4" : "webm"}`}
+              download={`${incident.id}.${incident.video?.type.includes("mp4") ? "mp4" : "webm"}`}
             >
               <FileVideo size={16} />
               Скачать видео

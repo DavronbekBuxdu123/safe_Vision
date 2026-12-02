@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { decode, SIZE } from "../lib/vision-math.ts";
 
-const source = process.argv[2] || "public/scenes/analysis-example.mp4";
+const source = process.argv[2] || "public/scenes/industrial-test.mp4";
 const width = Number(process.argv[3] || 1280);
 const height = Number(process.argv[4] || 720);
 const isImage = /\.(jpe?g|png|webp)$/i.test(source);
