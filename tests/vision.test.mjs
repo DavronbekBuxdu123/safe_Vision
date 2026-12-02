@@ -41,3 +41,15 @@ test("Нужны три последовательных наблюдения о
   for (let t = 2000; t <= 10000; t += 500)
     assert.equal(gate.step([{ ...target, x: 0.7 }], t, 5000).length, 0);
 });
+
+test("Отсутствие жилета декодируется отдельно и не смешивается с каской", () => {
+  const n=1, raw=new Float32Array(18*n);
+  raw[0]=320;raw[1]=320;raw[2]=160;raw[3]=200;
+  raw[6]=.9;raw[8]=.8;
+  const boxes=decode(raw,n,640,640,.5,[1,2,3,4]);
+  assert.deepEqual(boxes.map(b=>b.classId),[2,4]);
+  const gate=new ConfirmationGate();
+  for(const time of [0,100]) assert.equal(gate.step(boxes,time,5000).length,0);
+  assert.deepEqual(gate.step(boxes,200,5000).map(b=>b.classId),[2,4]);
+  assert.equal(gate.step(boxes,300,5000).length,0);
+});

@@ -5,6 +5,7 @@ export type Box = {
   h: number;
   confidence: number;
   missing: boolean;
+  classId?: number;
 };
 export const SIZE = 640;
 export function letterbox(width: number, height: number) {
@@ -25,44 +26,32 @@ export function decode(
   width: number,
   height: number,
   threshold: number,
+  classes: readonly number[] = [1, 2],
 ): Box[] {
   const p = letterbox(width, height);
   const candidates: Box[] = [];
   for (let i = 0; i < anchors; i++) {
-    let label = 0,
-      confidence = data[4 * anchors + i];
-    for (let c = 1; c < 14; c++) {
-      const score = data[(c + 4) * anchors + i];
-      if (score > confidence) {
-        confidence = score;
-        label = c;
-      }
-    }
-    if ((label !== 1 && label !== 2) || confidence < threshold) continue;
-    const cx = data[i],
-      cy = data[anchors + i],
-      w = data[2 * anchors + i],
-      h = data[3 * anchors + i];
+    const cx = data[i], cy = data[anchors + i],
+      w = data[2 * anchors + i], h = data[3 * anchors + i];
     const x = clip((cx - w / 2 - p.x) / p.w),
       y = clip((cy - h / 2 - p.y) / p.h);
     const right = clip((cx + w / 2 - p.x) / p.w),
       bottom = clip((cy + h / 2 - p.y) / p.h);
-    if (right > x && bottom > y)
-      candidates.push({
-        x,
-        y,
-        w: right - x,
-        h: bottom - y,
-        confidence,
-        missing: label === 2,
-      });
+    if (right <= x || bottom <= y) continue;
+    for (const label of classes) {
+      const confidence = data[(label + 4) * anchors + i];
+      if (confidence < threshold) continue;
+      candidates.push({ x, y, w: right - x, h: bottom - y,
+        confidence, missing: label === 2 || label === 4 || label === 12,
+        classId: label });
+    }
   }
   candidates.sort((a, b) => b.confidence - a.confidence);
   const kept: Box[] = [];
   for (const box of candidates) {
     if (
       !kept.some(
-        (other) => other.missing === box.missing && overlap(box, other) > 0.45,
+        (other) => other.classId === box.classId && overlap(box, other) > 0.45,
       )
     )
       kept.push(box);
@@ -84,7 +73,7 @@ export class ConfirmationGate {
           score = 0.24;
         previous.forEach((p, i) => {
           const v = overlap(p.box, box);
-          if (v > score) {
+          if ((p.box.classId ?? 2) === (box.classId ?? 2) && v > score) {
             best = i;
             score = v;
           }
@@ -100,7 +89,7 @@ export class ConfirmationGate {
     for (const t of this.prior) {
       if (t.count < 3 || t.reported) continue;
       t.reported = true;
-      if (this.emitted.some((e) => overlap(e.box, t.box) >= 0.2)) continue;
+      if (this.emitted.some((e) => (e.box.classId ?? 2) === (t.box.classId ?? 2) && overlap(e.box, t.box) >= 0.2)) continue;
       this.emitted.push({ box: t.box, at: now });
       confirmed.push(t.box);
     }

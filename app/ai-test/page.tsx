@@ -26,7 +26,7 @@ export default function AiTestPage() {
     }).catch(e => { if (active) setError(e instanceof Error ? e.message : "Недоступно локальное хранилище"); });
     return () => { active = false; };
   }, []);
-  const record = (e: { photo: string; video?: Blob; confidence: number; time: number }) => {
+  const record = (e: { photo: string; video?: Blob; confidence: number; time: number; type?: string }) => {
     if (!current.current) return;
     const next = addIncident(current.current, { ...e, mode: "live", camera, zone });
     current.current = next;
@@ -55,7 +55,7 @@ export default function AiTestPage() {
           </section>
           <section className="rounded-2xl p-5 border" style={{background:"var(--card)",borderColor:"var(--line)"}}>
             <div className="flex items-center gap-2 mb-3"><ShieldAlert size={18} style={{color:"var(--blue)"}}/><h2 className="font-semibold">Результаты этой сессии</h2></div>
-            {saved.length ? <><p className="text-sm mb-3">Сохранено событий: {saved.length}. Уведомления и статистика обновлены.</p><div className="space-y-3">{saved.slice(0,3).map(item=><div key={item.id} className="flex gap-3 text-xs"><img alt="Снимок события" src={item.photo} className="w-20 h-14 object-cover rounded"/><span><b>Без каски · {Math.round(item.confidence*100)}%</b><br/>{new Date(item.time).toLocaleTimeString("ru-RU")}<br/>На проверке</span></div>)}</div><Link href="/dashboard#incidents" className="inline-block mt-4 text-sm font-medium" style={{color:"var(--blue)"}}>Открыть журнал →</Link></> : <p className="text-sm" style={{color:"var(--muted)"}}>Пока нет обнаруженных нарушений.</p>}
+            {saved.length ? <><p className="text-sm mb-3">Сохранено событий: {saved.length}. Уведомления и статистика обновлены.</p><div className="space-y-3">{saved.slice(0,3).map(item=><div key={item.id} className="flex gap-3 text-xs"><img alt="Снимок события" src={item.photo} className="w-20 h-14 object-cover rounded"/><span><b>{item.type} · {Math.round(item.confidence*100)}%</b><br/>{new Date(item.time).toLocaleTimeString("ru-RU")}<br/>На проверке</span></div>)}</div><Link href="/dashboard#incidents" className="inline-block mt-4 text-sm font-medium" style={{color:"var(--blue)"}}>Открыть журнал →</Link></> : <p className="text-sm" style={{color:"var(--muted)"}}>Пока нет обнаруженных нарушений.</p>}
           </section>
           <p className="text-xs flex gap-2" style={{color:"var(--muted)"}}><HardHat size={17} className="shrink-0"/> Тестовый ролик показывает реальную строительную площадку. Результат зависит от модели и выбранного порога.</p>
         </aside>

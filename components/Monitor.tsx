@@ -15,7 +15,7 @@ import { Button } from "./ui/button";
 import { createDetector, drawBoxes } from "../lib/vision";
 import { ConfirmationGate } from "../lib/vision-math";
 
-type Evidence = { photo: string; video?: Blob; confidence: number; time: number };
+type Evidence = { photo: string; video?: Blob; confidence: number; time: number; type?: string };
 type Props = {
   settings: { threshold: number; interval: number; cooldown: number };
   camera: string;
@@ -109,6 +109,9 @@ function recordClip(
     return Promise.resolve(undefined);
   }
 }
+function incidentType(classId?: number) {
+  return classId === 4 ? "Отсутствие защитного жилета" : "Отсутствие защитной каски";
+}
 function reason(error: unknown) {
   if (error instanceof DOMException) {
     if (error.name === "NotAllowedError")
@@ -143,7 +146,7 @@ export default function Monitor(props: Props) {
     [fps, setFps] = useState(0),
     [pct, setPct] = useState<number | null>(null),
     [captured, setCaptured] = useState(false);
-  const [detections, setDetections] = useState<{ helmets: number; missing: number } | null>(null);
+  const [detections, setDetections] = useState<{ helmets: number; missing: number; vests: number; missingVests: number } | null>(null);
   const stop = useCallback(() => {
     controller.current?.abort();
     controller.current = null;
@@ -268,12 +271,12 @@ export default function Monitor(props: Props) {
           }
           capture.current = frame;
           setCaptured(true);
-          setDetections({ helmets: boxes.filter(b => !b.missing).length, missing: boxes.filter(b => b.missing).length });
+          setDetections({ helmets: boxes.filter(b => b.classId === 1).length, missing: boxes.filter(b => b.classId === 2).length, vests: boxes.filter(b => b.classId === 3).length, missingVests: boxes.filter(b => b.classId === 4).length });
           setPct(null);
           setStatus(boxes.length ? "Анализ изображения завершён" : "Объекты не обнаружены");
           setActive(true);
           const missing = boxes.filter(b => b.missing);
-          for (const box of missing) receive({ photo, confidence: box.confidence, time: Date.now() });
+          for (const box of missing) receive({ photo, confidence: box.confidence, time: Date.now(), type: incidentType(box.classId) });
           await new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
         } finally { bitmap.close(); }
         return;
@@ -299,7 +302,7 @@ export default function Monitor(props: Props) {
             cfg.threshold > 1 ? cfg.threshold / 100 : cfg.threshold,
           );
           signal.throwIfAborted();
-          setDetections({ helmets: boxes.filter(b => !b.missing).length, missing: boxes.filter(b => b.missing).length });
+          setDetections({ helmets: boxes.filter(b => b.classId === 1).length, missing: boxes.filter(b => b.classId === 2).length, vests: boxes.filter(b => b.classId === 3).length, missingVests: boxes.filter(b => b.classId === 4).length });
           const overlay = ink.current;
           if (overlay) {
             overlay.width = frame.width;
@@ -322,7 +325,7 @@ export default function Monitor(props: Props) {
             const photo = frame.toDataURL("image/jpeg", 0.84);
             void recordClip(el, signal).then((video) => {
               for (const box of confirmed)
-                receive({ photo, video, confidence: box.confidence, time });
+                receive({ photo, video, confidence: box.confidence, time, type: incidentType(box.classId) });
             });
           }
         }
@@ -372,6 +375,9 @@ export default function Monitor(props: Props) {
         </Button>
         <Button disabled={busy} aria-pressed={source.kind === "image"} variant={source.kind === "image" ? "primary" : "default"} onClick={() => document.getElementById("safevision-image-input")?.click()}>
           <ImageUp size={16} /> Выбрать изображение
+        </Button>
+        <Button disabled={busy} onClick={async () => { try { const response = await fetch("/scenes/tests/vest.webp"); if (!response.ok) throw Error(); setSource({ kind: "image", file: new File([await response.blob()], "Тест · защитный жилет.webp", { type: "image/webp" }) }); setStatus("Тестовое изображение жилета выбрано"); } catch { setError("Тестовое изображение недоступно"); } }}>
+          <ImageUp size={16}/> Тест: жилет
         </Button>
         <input hidden id="safevision-image-input" type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { const file=e.target.files?.[0]; if(file) setSource({kind:"image",file}); e.target.value=""; }} />
         <Button
@@ -516,7 +522,7 @@ export default function Monitor(props: Props) {
           <Cpu size={15} />{" "}
           {active ? source.kind === "image" ? "ИИ · изображение обработано" : `ИИ · ${fps.toFixed(1)} кадр/с` : "ИИ ожидает запуска"}
         </span>
-        {detections && <span className="text-sm" aria-live="polite">Каски: {detections.helmets} · Без каски: {detections.missing}</span>}
+        {detections && <span className="text-sm" aria-live="polite">Каски: {detections.helmets} · Без каски: {detections.missing} · Жилеты: {detections.vests} · Без жилета: {detections.missingVests}</span>}
       </div>
       {error && (
         <p

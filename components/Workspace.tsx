@@ -415,7 +415,7 @@ export default function Workspace() {
       dest: "analytics",
     },
   ] as const;
-  const capture = (e: { photo: string; video?: Blob; confidence: number }) => {
+  const capture = (e: { photo: string; video?: Blob; confidence: number; type?: string }) => {
     if (!cam) return;
     record({ ...e, mode: "live", camera: cam.name, zone: cam.zone });
     toast("Снимок сохранён. Требуется проверка специалистом.");

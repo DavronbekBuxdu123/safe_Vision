@@ -119,6 +119,7 @@ export async function createDetector(
             frame.width,
             frame.height,
             threshold,
+            [1, 2, 3, 4],
           );
         } finally {
           out.dispose();
@@ -140,7 +141,8 @@ export function drawBoxes(ctx: CanvasRenderingContext2D, boxes: Box[]) {
       y = b.y * h;
     ctx.strokeStyle = color;
     ctx.strokeRect(x, y, b.w * w, b.h * h);
-    const label = `${b.missing ? "Без каски" : "Каска"} ${Math.round(b.confidence * 100)}%`;
+    const name = b.classId === 3 ? "Жилет" : b.classId === 4 ? "Без жилета" : b.missing ? "Без каски" : "Каска";
+    const label = `${name} ${Math.round(b.confidence * 100)}%`;
     const textW = ctx.measureText(label).width + 10,
       lx = Math.max(0, Math.min(x, w - textW)),
       ly = y > size + 8 ? y - size - 8 : y;
