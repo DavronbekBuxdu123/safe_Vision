@@ -7,6 +7,7 @@ declare global {
   }
 }
 let loading: Promise<Runtime> | undefined;
+let sharedSession: ORT.InferenceSession | undefined;
 function runtime() {
   if (!loading)
     loading = new Promise<Runtime>((resolve, reject) => {
@@ -36,57 +37,63 @@ export async function createDetector(
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.proxy = true;
   ort.env.wasm.wasmPaths = `${location.origin}/runtime/`;
-  const bytes = new Uint8Array(44766819);
-  let received = 0;
-  async function append(response: Response) {
-    if (
-      !response.ok ||
-      !response.body ||
-      response.headers.get("content-type")?.includes("text/html")
-    )
-      throw Error(
-        "Модель не установлена. Выполните node scripts/model-download.mjs на сервере.",
-      );
-    const reader = response.body.getReader();
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      if (received + value.byteLength > bytes.length)
-        throw Error("Размер файла модели не совпал.");
-      bytes.set(value, received);
-      received += value.byteLength;
-      progress(Math.min(99, Math.floor((received / bytes.length) * 100)));
+  if (!sharedSession) {
+    const bytes = new Uint8Array(44766819);
+    let received = 0;
+    async function append(response: Response) {
+      if (
+        !response.ok ||
+        !response.body ||
+        response.headers.get("content-type")?.includes("text/html")
+      )
+        throw Error(
+          "Модель не установлена. Выполните node scripts/model-download.mjs на сервере.",
+        );
+      const reader = response.body.getReader();
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (received + value.byteLength > bytes.length)
+          throw Error("Размер файла модели не совпал.");
+        bytes.set(value, received);
+        received += value.byteLength;
+        progress(Math.min(99, Math.floor((received / bytes.length) * 100)));
+      }
     }
-  }
-  const response = await fetch("/models/ppe.onnx", { signal });
-  if (
-    response.ok &&
-    !response.headers.get("content-type")?.includes("text/html")
-  ) {
-    await append(response);
-  } else {
-    // Static hosts may limit an individual asset to 25 MiB.
-    for (let part = 1; part <= 3; part++)
-      await append(await fetch(`/models/ppe-${part}.bin`, { signal }));
-  }
-  if (received !== bytes.length)
-    throw Error("Файл модели повреждён. Повторите установку модели.");
-  signal.throwIfAborted();
-  const session = await ort.InferenceSession.create(bytes, {
-    executionProviders: ["wasm"],
-    graphOptimizationLevel: "all",
-  });
-  if (signal.aborted) {
-    await session.release();
+    const response = await fetch("/models/ppe.onnx", { signal });
+    if (
+      response.ok &&
+      !response.headers.get("content-type")?.includes("text/html")
+    ) {
+      await append(response);
+    } else {
+      // Static hosts may limit an individual asset to 25 MiB.
+      for (let part = 1; part <= 3; part++)
+        await append(await fetch(`/models/ppe-${part}.bin`, { signal }));
+    }
+    if (received !== bytes.length)
+      throw Error("Файл модели повреждён. Повторите установку модели.");
     signal.throwIfAborted();
+    const session = await ort.InferenceSession.create(bytes, {
+      executionProviders: ["wasm"],
+      graphOptimizationLevel: "all",
+    });
+    if (signal.aborted) {
+      await session.release();
+      signal.throwIfAborted();
+    }
+    sharedSession = session;
   }
+  const session = sharedSession;
   progress(100);
   const canvas = document.createElement("canvas");
   canvas.width = SIZE;
   canvas.height = SIZE;
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
   return {
-    release: () => session.release(),
+    // The session remains warm until the page closes. Reopening the monitor does
+    // not re-download 45 MB or recompile the WASM graph.
+    release: async () => {},
     async run(frame: HTMLCanvasElement, threshold: number): Promise<Box[]> {
       const p = letterbox(frame.width, frame.height);
       ctx.fillStyle = "#727272";

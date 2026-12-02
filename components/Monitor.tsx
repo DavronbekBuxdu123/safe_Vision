@@ -138,6 +138,7 @@ export default function Monitor(props: Props) {
     [status, setStatus] = useState("Ожидание запуска"),
     [busy, setBusy] = useState(false),
     [active, setActive] = useState(false),
+    [previewing, setPreviewing] = useState(false),
     [error, setError] = useState(""),
     [fps, setFps] = useState(0),
     [pct, setPct] = useState<number | null>(null),
@@ -148,6 +149,7 @@ export default function Monitor(props: Props) {
     controller.current = null;
     latest.current.onActive(false);
     setActive(false);
+    setPreviewing(false);
     setBusy(false);
     setPct(null);
     setFps(0);
@@ -209,6 +211,9 @@ export default function Monitor(props: Props) {
           return;
         }
         el.srcObject = stream;
+        await el.play();
+        signal.throwIfAborted();
+        setPreviewing(true);
         stream.getVideoTracks()[0]?.addEventListener(
           "ended",
           () => {
@@ -278,6 +283,7 @@ export default function Monitor(props: Props) {
       setPct(null);
       setStatus("Анализ выполняется");
       setActive(true);
+      setPreviewing(false);
       latest.current.onActive(true);
       const frame = document.createElement("canvas"),
         gate = new ConfirmationGate();
@@ -426,7 +432,7 @@ export default function Monitor(props: Props) {
               width: "100%",
               height: "100%",
               objectFit: "contain",
-              opacity: active && source.kind !== "image" ? 1 : 0,
+              opacity: (active || previewing) && source.kind !== "image" ? 1 : 0,
             }}
             onError={() => {
               if (controller.current && video.current?.error) {
@@ -448,7 +454,7 @@ export default function Monitor(props: Props) {
               pointerEvents: "none",
             }}
           />
-          {!active && (
+          {!active && !previewing && (
             <div className="text-center p-4" style={{ zIndex: 1 }}>
               <Aperture
                 size={40}
@@ -467,6 +473,7 @@ export default function Monitor(props: Props) {
               </p>
             </div>
           )}
+          {previewing && !active && <div className="absolute top-3 left-3 rounded-lg px-3 py-2 text-sm" style={{background:"#10233ec9",color:"white",zIndex:2}} aria-live="polite">Камера подключена · {status}{pct !== null ? ` ${pct}%` : ""}</div>}
         </div>
         <div
           className="flex justify-between flex-wrap gap-2 p-3"
