@@ -40,10 +40,11 @@ const newest = (a: Incident, b: Incident) => b.time - a.time;
 
 function IncidentDetails({
   incident,
+  store,
   update,
   select,
   toast,
-}: Pick<Props, "update" | "select" | "toast"> & { incident: Incident }) {
+}: Pick<Props, "store" | "update" | "select" | "toast"> & { incident: Incident }) {
   const [note, setNote] = useState(incident.note);
   const demoClip =
     incident.mode === "demo" &&
@@ -112,6 +113,8 @@ function IncidentDetails({
         </div>
       )}
       {clip && <video className="sv-clip" src={clip} controls playsInline />}
+      <label className="sv-field">Ответственный специалист<select value={incident.assignee || "Специалист ОТ"} disabled={incident.mode === "demo" && store.settings.role === "manager"} onChange={event=>update(s=>({...s,incidents:s.incidents.map(i=>i.id===incident.id?{...i,assignee:event.target.value}:i)}))}><option>Специалист ОТ</option><option>Дежурный специалист</option><option>Руководитель смены</option></select></label>
+      {incident.history?.length ? <div className="sv-review-history"><strong>История проверки</strong>{incident.history.map((entry,index)=><p key={index}>{dateTime(entry.time)} · {statuses[entry.status]}{entry.note ? ` · ${entry.note}` : ""}</p>)}</div> : null}
       <label className="sv-field">
         Комментарий специалиста
         <textarea
@@ -126,7 +129,7 @@ function IncidentDetails({
         />
       </label>
       <div className="sv-form-footer">
-        {incident.status === "pending" && (
+        {!(incident.mode === "demo" && store.settings.role === "manager") && incident.status === "pending" && (
           <>
             <button className="sv-action" onClick={() => review("false")}>
               Ложное срабатывание
@@ -140,7 +143,7 @@ function IncidentDetails({
             </button>
           </>
         )}
-        {incident.status === "confirmed" && (
+        {!(incident.mode === "demo" && store.settings.role === "manager") && incident.status === "confirmed" && (
           <button
             className="sv-action sv-blue"
             onClick={() => review("resolved")}
@@ -383,6 +386,7 @@ export default function IncidentList({
         <IncidentDetails
           key={selectedIncident.id}
           incident={selectedIncident}
+          store={store}
           select={select}
           update={update}
           toast={toast}

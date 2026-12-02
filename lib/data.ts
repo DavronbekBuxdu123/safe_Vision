@@ -12,6 +12,8 @@ export interface Incident {
   video?: Blob;
   mode: Mode;
   note: string;
+  assignee?: string;
+  history?: { time: number; status: Status; note: string }[];
   telegram?: { state: "sent" | "failed"; time: number; error?: string };
 }
 export interface Camera {
@@ -39,6 +41,7 @@ export interface Settings {
   notify: boolean;
   theme: "light" | "dark" | "system";
   mode: Mode;
+  role?: "admin" | "specialist" | "manager";
 }
 export interface Store {
   schemaVersion?: number;
@@ -60,6 +63,7 @@ const defaultSettings: Settings = {
   notify: true,
   theme: "light",
   mode: "demo",
+  role: "specialist",
 };
 const baseCameras: Camera[] = [
   {
@@ -218,7 +222,8 @@ export function reviewIncident(
         (row.status !== status && !transitions[row.status].includes(status))
       )
         return row;
-      return { ...row, status, note: note?.trim().slice(0, 2000) ?? row.note };
+      const updatedNote = note?.trim().slice(0, 2000) ?? row.note;
+      return { ...row, status, note: updatedNote, history: row.status === status ? row.history : [...(row.history ?? []), {time:Date.now(),status,note:updatedNote}] };
     }),
   };
 }

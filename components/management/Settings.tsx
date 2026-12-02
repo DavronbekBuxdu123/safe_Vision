@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Bell,
   Camera as CameraIcon,
@@ -10,6 +10,8 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { prune, seedStore, type Settings } from "../../lib/data";
+import { exportArchive, importArchive } from "../../lib/archive";
+
 import { Modal, Switch, percent } from "./controls";
 import type { ManagementProps as Props } from "./types";
 
@@ -22,6 +24,7 @@ export default function Preferences({
   setAccessKey,
   onCamera,
 }: Props) {
+  const archiveInput=useRef<HTMLInputElement>(null);
   const [tab, setTab] = useState<SettingsSection>("monitor"),
     [draft, setDraft] = useState(store.settings),
     [key, setKey] = useState(accessKey),
@@ -287,6 +290,7 @@ export default function Preferences({
               </label>
             </>
           )}
+          {tab === "app" && <div className="sv-reset-demo"><strong>Резервная копия</strong><p>Экспорт камер, событий, доказательств и уведомлений в JSON. Импорт заменяет локальный журнал после проверки файла.</p><div className="row"><button type="button" className="sv-action" onClick={()=>void exportArchive(store).catch(e=>toast(e.message))}>Экспортировать архив</button><button type="button" className="sv-action" onClick={()=>archiveInput.current?.click()}>Импортировать архив</button><input ref={archiveInput} type="file" accept="application/json,.json" hidden onChange={async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;try{const archive=await importArchive(file);if(confirm(`Заменить локальные данные? Камер: ${archive.cameras.length}, событий: ${archive.incidents.length}.`)){update(s=>({...s,...archive}));toast('Архив импортирован')}}catch(error){toast(error instanceof Error?error.message:'Ошибка импорта')}}}/></div></div>}
           {tab === "app" && <div className="sv-reset-demo"><strong>Учебные данные</strong><p>Повторно создаёт демонстрационные камеры, события и уведомления. Рабочие события остаются в журнале.</p><button type="button" className="sv-action" onClick={()=>setDemoConfirm(true)}>Сбросить демоданные</button></div>}
           {error && (
             <div role="alert" className="sv-error">

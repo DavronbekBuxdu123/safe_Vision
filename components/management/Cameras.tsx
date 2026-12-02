@@ -117,6 +117,7 @@ function CameraForm({
 }
 
 export default function Cameras({ store, update, toast, onCamera }: Props) {
+  const canEdit = store.settings.mode !== "demo" || store.settings.role !== "manager";
   const cameras = store.cameras.filter((c) => c.mode === store.settings.mode);
   const [query, setQuery] = useState(""), [status, setStatus] = useState("all"), [layout, setLayout] = useState(4), [favorites, setFavorites] = useState<string[]>([]), [onlyFavorites, setOnlyFavorites] = useState(false);
   const visible = cameras.filter(c => (!query || `${c.name} ${c.zone}`.toLocaleLowerCase("ru").includes(query.toLocaleLowerCase("ru"))) && (status === "all" || (c.online ? "online" : "offline") === status) && (!onlyFavorites || favorites.includes(c.id)));
@@ -152,10 +153,10 @@ export default function Cameras({ store, update, toast, onCamera }: Props) {
             {cameras.filter((c) => c.online).length}
           </p>
         </div>
-        <button className="sv-action sv-blue" onClick={() => setEdit("new")}>
+        {canEdit && <button className="sv-action sv-blue" onClick={() => setEdit("new")}>
           <Plus size={16} />
           Добавить камеру
-        </button>
+        </button>}
       </div>
       <div className="camera-toolbar"><input aria-label="Поиск камер" placeholder="Поиск камеры или зоны" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="Статус камер" value={status} onChange={e=>setStatus(e.target.value)}><option value="all">Все статусы</option><option value="online">В сети</option><option value="offline">Офлайн</option></select><button className="btn" aria-pressed={onlyFavorites} onClick={()=>setOnlyFavorites(!onlyFavorites)}>★ Избранные</button><div className="camera-layout" aria-label="Камер в сетке">{[1,4,9,16].map(n=><button key={n} className={layout===n?'chosen':''} aria-pressed={layout===n} onClick={()=>setLayout(n)}>{n}</button>)}</div></div>
       {visible.length ? (
@@ -194,7 +195,7 @@ export default function Cameras({ store, update, toast, onCamera }: Props) {
                     <MonitorPlay size={16} />
                     Мониторинг
                   </button>
-                  <div>
+                  {canEdit && <div>
                     <button
                       aria-label={`Изменить камеру ${c.name}`}
                       className="sv-icon-btn"
@@ -209,7 +210,7 @@ export default function Cameras({ store, update, toast, onCamera }: Props) {
                     >
                       <Trash2 size={16} />
                     </button>
-                  </div>
+                  </div>}
                 </div>
               </div>
             </article>

@@ -29,6 +29,7 @@ import {
   SkipForward,
   Maximize,
   Search,
+  Info,
   MonitorPlay,
   PanelLeftClose,
   PanelLeftOpen,
@@ -55,6 +56,7 @@ import {
 } from "@/lib/data";
 import Scene from "./Scene";
 import Blueprint from "./Blueprint";
+import Project from "./Project";
 import {FacilityMap,DataAssistant} from "./MapAndAssistant";
 import { Button } from "./ui/button";
 const Management = dynamic(() => import("./Management"));
@@ -73,6 +75,7 @@ const sections = [
   ["analytics", "Аналитика", ChartNoAxesCombined],
   ["map", "Карта объекта", MapPinned],
   ["assistant", "AI-ассистент", Sparkles],
+  ["project", "О проекте", Info],
   ["notifications", "Уведомления", Bell],
   ["settings", "Настройки", Settings2],
 ] as const;
@@ -444,7 +447,7 @@ export default function Workspace() {
         <nav aria-label="Основная навигация">
           {sections.map(([id, label, Icon], i) => (
             <div key={id}>
-              {i === 7 && (
+              {i === 8 && (
                 <div className="side-label secondary">Управление</div>
               )}
               <button
@@ -505,7 +508,7 @@ export default function Workspace() {
             <ChevronRight size={14} />
             <b>{sections.find((s) => s[0] === page)?.[1]}</b>
           </div>
-          <div className="top-actions"><button className="command-trigger" onClick={()=>setPalette(true)}><Search size={16}/> Быстрый переход <kbd>Ctrl K</kbd></button>
+          <div className="top-actions">{mode==="demo"&&<label className="role-selector">Учебная роль <select aria-label="Учебная роль" value={store.settings.role||"specialist"} onChange={e=>update(s=>({...s,settings:{...s.settings,role:e.target.value as "admin"|"specialist"|"manager"}}))}><option value="admin">Администратор</option><option value="specialist">Специалист ОТ</option><option value="manager">Руководитель</option></select></label>}<button className="command-trigger" onClick={()=>setPalette(true)}><Search size={16}/> Быстрый переход <kbd>Ctrl K</kbd></button>
             <button className="iconbtn theme-toggle" title="Переключить тему" aria-label="Переключить тему" onClick={()=>update(s=>({...s,settings:{...s.settings,theme:s.settings.theme==='light'?'dark':s.settings.theme==='dark'?'system':'light'}}))}>{store.settings.theme==='dark'?<Moon size={18}/>:<Sun size={18}/>}</button>
             <label className="mode-selector">
               <i className="dot" />
@@ -564,6 +567,7 @@ export default function Workspace() {
                   </Button>
                 </div>
               </section>
+              {mode==="demo"&&store.settings.role==="manager"&&<div className="role-context">Сводка руководителя · {rows.length} событий в учебном журнале, {pending} открытых, {cameras.filter(c=>!c.online).length} камер без сигнала.</div>}
               <div className="stat-grid">
                 {stats.map(({ label, value, icon: Icon, color, sub, dest }) => (
                   <button
@@ -811,6 +815,8 @@ export default function Workspace() {
                 <FacilityMap cameras={cameras} incidents={rows} onCamera={(id)=>{setCameraId(id);go("monitor")}}/>
               ) : page === "assistant" ? (
                 <DataAssistant cameras={cameras} incidents={rows}/>
+              ) : page === "project" ? (
+                <Project/>
               ) : (
                 <Management
                   page={page}
