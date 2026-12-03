@@ -22,6 +22,7 @@ type Props = {
   settings: { threshold: number; interval: number; cooldown: number };
   camera: string;
   zone: string;
+  deviceId?: string;
   onIncident: (e: Evidence) => void;
   onActive: (v: boolean) => void;
 };
@@ -148,6 +149,20 @@ export default function Monitor(props: Props) {
     [fps, setFps] = useState(0),
     [pct, setPct] = useState<number | null>(null),
     [captured, setCaptured] = useState(false);
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const [deviceId, setDeviceId] = useState(props.deviceId ?? "");
+  const [displayDelay, setDisplayDelay] = useState<number | null>(null);
+  useEffect(() => {
+    if (!navigator.mediaDevices?.enumerateDevices) return;
+    let mounted = true;
+    const refresh = () => void navigator.mediaDevices.enumerateDevices().then(all => {
+      if (mounted) setDevices(all.filter(d => d.kind === "videoinput"));
+    }).catch(() => {});
+    refresh();
+    navigator.mediaDevices.addEventListener?.("devicechange", refresh);
+    return () => { mounted = false; navigator.mediaDevices.removeEventListener?.("devicechange", refresh); };
+  }, []);
+  useEffect(() => { setDeviceId(props.deviceId ?? ""); }, [props.deviceId]);
   const [occupancyEnabled, setOccupancyEnabled] = useState(false);
   const [maxPeople, setMaxPeople] = useState(2);
   const occupancyNow = useRef({enabled:occupancyEnabled,limit:maxPeople});
@@ -168,6 +183,7 @@ export default function Monitor(props: Props) {
     setBusy(false);
     setPct(null);
     setFps(0);
+    setDisplayDelay(null);
     setCaptured(false);
     setDetections(null);
     setZoneHits(0);
@@ -220,7 +236,7 @@ export default function Monitor(props: Props) {
         if (!navigator.mediaDevices?.getUserMedia)
           throw Error("Для камеры требуется HTTPS или localhost.");
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+          video: { ...(deviceId ? { deviceId: { exact: deviceId } } : {}), width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } },
           audio: false,
         });
         if (signal.aborted) {
@@ -230,6 +246,15 @@ export default function Monitor(props: Props) {
         el.srcObject = stream;
         await el.play();
         signal.throwIfAborted();
+        void navigator.mediaDevices.enumerateDevices().then(all => { if (!signal.aborted) setDevices(all.filter(d => d.kind === "videoinput")); }).catch(() => {});
+        if (el.requestVideoFrameCallback) {
+          const sample = (now: number, metadata: VideoFrameCallbackMetadata) => {
+            if (signal.aborted) return;
+            if (Number.isFinite(metadata.expectedDisplayTime)) setDisplayDelay(Math.max(0, Math.round(metadata.expectedDisplayTime - now)));
+            el.requestVideoFrameCallback(sample);
+          };
+          el.requestVideoFrameCallback(sample);
+        }
         setPreviewing(true);
         stream.getVideoTracks()[0]?.addEventListener(
           "ended",
@@ -445,6 +470,14 @@ export default function Monitor(props: Props) {
         )}
         {source.kind === "image" && <small className="break-all">{source.file.name}</small>}
       </div>
+      {source.kind === "camera" && <div className="sv-device-selector">
+        <label htmlFor="sv-video-device">Видеоустройство · телефон через DroidCam отображается как веб-камера</label>
+        <select id="sv-video-device" value={deviceId} disabled={busy} onChange={e => setDeviceId(e.target.value)}>
+          <option value="">Камера по умолчанию</option>
+          {devices.map((d, index) => <option key={d.deviceId || index} value={d.deviceId}>{d.label || `Видеоустройство ${index + 1}`}</option>)}
+        </select>
+        <small>Подключите телефон как виртуальную камеру, затем выберите устройство и нажмите «Начать анализ». Названия могут появиться после разрешения доступа.</small>
+      </div>}
       {source.kind === "example" && (
         <p className="text-sm" style={{ color: "var(--muted)" }}>
           Демонстрационная видеозапись строительной площадки по кругу. Рамки вычисляет модель ONNX.
@@ -524,7 +557,7 @@ export default function Monitor(props: Props) {
           style={{ background: "#152339" }}
         >
           <strong>
-            {props.camera} · {props.zone}
+            {source.kind === "camera" ? "LIVE · " : ""}{props.camera} · {props.zone}
           </strong>
           <span aria-live="polite">
             {active ? "Источник подключён" : status}
@@ -538,7 +571,7 @@ export default function Monitor(props: Props) {
           </Button>
         ) : (
           <Button variant="primary" onClick={start}>
-            <Play size={15} /> Начать анализ
+            <Play size={15} /> {status === "Мониторинг остановлен" && source.kind === "camera" ? "Переподключить и анализировать" : "Начать анализ"}
           </Button>
         )}
         <Button onClick={download} disabled={!captured}>
@@ -560,6 +593,7 @@ export default function Monitor(props: Props) {
           <Cpu size={15} />{" "}
           {active ? source.kind === "image" ? "ИИ · изображение обработано" : `ИИ · ${fps.toFixed(1)} кадр/с` : "ИИ ожидает запуска"}
         </span>
+        {active && source.kind === "camera" && <span className="text-sm" title="Время до вывода кадра по данным браузера; не задержка передачи от телефона">Задержка вывода: {displayDelay === null ? "нет данных" : `${displayDelay} мс`}</span>}
         {detections && <span className="text-sm" aria-live="polite">Людей: {peopleCount} · Зона: {zoneEnabled ? zoneHits : "выкл."} · Каски: {detections.helmets} · Без каски: {detections.missing} · Жилеты: {detections.vests} · Без жилета: {detections.missingVests}</span>}
       </div>
       {error && (

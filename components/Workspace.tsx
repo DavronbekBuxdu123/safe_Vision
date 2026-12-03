@@ -737,6 +737,7 @@ export default function Workspace() {
                       key={cam.id}
                       camera={cam.name}
                       zone={cam.zone}
+                      deviceId={cam.deviceId}
                       settings={store.settings}
                       onActive={setActive}
                       onIncident={capture}

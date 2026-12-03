@@ -22,6 +22,7 @@ export interface Camera {
   zone: string;
   online: boolean;
   mode: Mode;
+  deviceId?: string;
 }
 export interface Notice {
   id: string;
